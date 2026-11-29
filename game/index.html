@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember vs Frost — Twin Duel</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #160a18;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, sans-serif;
+  }
+  canvas {
+    display: block;
+    background: #2b1a4e;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+  }
+  #status {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720" role="img"
+  aria-label="Ember vs Frost, Twin Duel: a two-player fighting game. Ember, the fire swordsman, fights Frost, the ice hammer giant, on a sunset shrine stage."></canvas>
+<p id="status" aria-live="polite">Ember vs Frost — Twin Duel. Title screen.</p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
