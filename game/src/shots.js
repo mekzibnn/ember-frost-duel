@@ -59,11 +59,12 @@ export function stageShot(name, world, fx, stepWorld) {
   }
 
   if (name === 'fight') {
-    // Close range, round 1, three seconds in: Ember's heavy is about to
-    // land on Frost, who already ate two jabs (combo 2, 62 HP left).
-    // The pair stands a little apart so the spark never swallows Ember,
-    // and Frost winds up a heavy of his own: Ember's blow lands first,
-    // mid-startup, so the frozen frame is a COUNTER! heavy.
+    // Close range, round 1, three seconds in: Ember jumps in and drops
+    // a Falling Cleave (air heavy) on Frost, who already ate two jabs
+    // (combo 2, 62 HP left) and is winding up a heavy of his own.
+    // Ember's blow lands first, mid-startup, so the frozen frame is an
+    // airborne COUNTER! heavy — feet off the floor, both silhouettes
+    // fully clear of the spark at the contact point.
     world.phase = 'fight';
     world.phaseT = 0;
     world.timerFrames = 57 * 60;
@@ -76,13 +77,15 @@ export function stageShot(name, world, fx, stepWorld) {
     ember.comboTimer = 50;
     ember.meter = 34;
     frost.meter = 41;
-    drive(60, (frame) => {
+    drive(90, (frame) => {
       const p1 = neutral();
-      if (frame === 0) p1.heavy = true;
+      if (frame === 0) { p1.jump = true; p1.move = 1; }
+      else if (frame < 4) { p1.move = 1; }
+      else if (frame === 4) { p1.heavy = true; }
       const p2 = neutral();
       if (frame === 0) p2.heavy = true;
       return [p1, p2];
-    }, (_frame, evs) => evs.some((e) => e.kind === 'hit' && e.move === 'heavy'));
+    }, (_frame, evs) => evs.some((e) => e.kind === 'hit' && e.move === 'airHeavy'));
     return { screen: 'fight', time: 3.0 };
   }
 
@@ -112,10 +115,12 @@ export function stageShot(name, world, fx, stepWorld) {
       const pr = world.projectiles[0];
       return !!pr && pr.x + pr.w / 2 >= frost.x - frost.def.halfWidth - 70;
     });
-    const burstX = frost.x - frost.def.halfWidth - 6;
-    const burstY = FIELD.groundY - 190;
-    fx.spawnSurgeBurst(burstX, burstY, '#ff8a2a');
-    fx.addFloat(burstX - 60, burstY - 150, 'SURGE!', '#ffd28a', 52);
+    // No impact burst: the ball is still mid-flight, so it stays the
+    // single biggest light in the frame while Frost raises his guard.
+    const pr = world.projectiles[0];
+    const ballX = pr ? pr.x : ember.x + 180;
+    const ballY = pr ? pr.y : FIELD.groundY - 215;
+    fx.addFloat(ballX, ballY - 150, 'SURGE!', '#ffd28a', 52);
     return { screen: 'fight', time: 3.0 };
   }
 

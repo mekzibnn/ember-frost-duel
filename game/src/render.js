@@ -32,6 +32,7 @@ function text(ctx, str, x, y, size, color, weight, align, ol) {
   ctx.textAlign = align || 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = ol === undefined ? Math.max(3, size / 6) : ol;
+  ctx.lineJoin = 'round';
   ctx.strokeStyle = '#160a18';
   ctx.strokeText(str, x, y);
   ctx.fillStyle = color;
@@ -82,22 +83,25 @@ export function createRenderer(canvas) {
     // Slow clouds and distant birds fill the upper sky, so the top half
     // of a fight frame is never just empty gradient.
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 214, 190, 0.10)';
-    for (let i = 0; i < 3; i += 1) {
-      const cx = ((i * 430 + 180 + time * 7) % 1420) - 70;
-      const cy = 150 + i * 42;
+    ctx.fillStyle = 'rgba(255, 214, 190, 0.11)';
+    const cloudY = [112, 178, 142, 228, 96];
+    const cloudS = [1.25, 0.8, 1.0, 0.9, 0.62];
+    for (let i = 0; i < 5; i += 1) {
+      const cx = ((i * 290 + 140 + time * 7) % 1420) - 70;
+      const cy = cloudY[i];
+      const s = cloudS[i];
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 86, 16, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx + 52, cy + 6, 62, 13, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx - 56, cy + 7, 54, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, 86 * s, 16 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 52 * s, cy + 6 * s, 62 * s, 13 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 56 * s, cy + 7 * s, 54 * s, 12 * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.strokeStyle = 'rgba(46, 18, 46, 0.55)';
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i += 1) {
-      const bx = ((i * 380 + 420 + time * 11) % 1360) - 40;
-      const by = 168 + i * 34 + Math.sin(time * 1.4 + i * 2) * 5;
+    for (let i = 0; i < 5; i += 1) {
+      const bx = ((i * 270 + 300 + time * 11) % 1360) - 40;
+      const by = 128 + i * 30 + Math.sin(time * 1.4 + i * 2) * 5;
       ctx.beginPath();
       ctx.moveTo(bx - 9, by - 5);
       ctx.lineTo(bx, by);
@@ -112,9 +116,9 @@ export function createRenderer(canvas) {
     ctx.moveTo(0, 560);
     ctx.lineTo(150, 430);
     ctx.lineTo(330, 540);
-    ctx.lineTo(520, 410);
+    ctx.lineTo(520, 385);
     ctx.lineTo(720, 545);
-    ctx.lineTo(920, 420);
+    ctx.lineTo(920, 395);
     ctx.lineTo(1100, 540);
     ctx.lineTo(1280, 450);
     ctx.lineTo(1280, 604);
@@ -127,7 +131,7 @@ export function createRenderer(canvas) {
     ctx.lineTo(0, 560);
     ctx.lineTo(220, 500);
     ctx.lineTo(430, 575);
-    ctx.lineTo(640, 505);
+    ctx.lineTo(640, 488);
     ctx.lineTo(860, 580);
     ctx.lineTo(1060, 505);
     ctx.lineTo(1280, 570);
@@ -310,10 +314,10 @@ export function createRenderer(canvas) {
     // Hit flash: a soft white bloom over the torso for a few frames.
     // Kept small and translucent so the body still reads through it.
     if (f.hitFlash > 0) {
-      ctx.globalAlpha = Math.min(0.45, f.hitFlash / 6);
+      ctx.globalAlpha = Math.min(0.3, f.hitFlash / 8);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.ellipse(f.x, f.y - H * 0.55, 44, H * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(f.x, f.y - H * 0.55, 30, H * 0.18, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -506,7 +510,7 @@ export function createRenderer(canvas) {
       handX = -14;
       handY = sy + 2;
     } else if (st === 'win') {
-      angle = -2.25;
+      angle = -2.7;
       handX = 30;
       handY = sy - 14;
     } else if (st === 'attack') {
@@ -544,17 +548,17 @@ export function createRenderer(canvas) {
     ctx.rotate(angle);
     if (d.id === 'ember') {
       ctx.fillStyle = '#5a3a22';
-      ctx.fillRect(-8, -7, 30, 14);
+      ctx.fillRect(-8, -10, 30, 20);
       const blade = ctx.createLinearGradient(22, 0, 168, 0);
       blade.addColorStop(0, '#e8eef4');
       blade.addColorStop(1, '#9fb2c4');
       ctx.fillStyle = blade;
       ctx.beginPath();
-      ctx.moveTo(22, -7);
-      ctx.lineTo(158, -3.5);
+      ctx.moveTo(22, -10);
+      ctx.lineTo(158, -5);
       ctx.lineTo(170, 0);
-      ctx.lineTo(158, 3.5);
-      ctx.lineTo(22, 7);
+      ctx.lineTo(158, 5);
+      ctx.lineTo(22, 10);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 210, 138, 0.9)';
@@ -593,26 +597,28 @@ export function createRenderer(canvas) {
   function drawProjectile(p, time) {
     if (p.kind === 'fireball') {
       const pulse = 1 + 0.12 * Math.sin(time * 18);
-      const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 58 * pulse);
+      const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 78 * pulse);
       g.addColorStop(0, '#fff6c8');
       g.addColorStop(0.4, '#ffb03a');
       g.addColorStop(1, 'rgba(255, 90, 20, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 58 * pulse, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 78 * pulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff6c8';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 20 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      // Tail first, then the bright core on top, so the core stays a
+      // full disc instead of a crescent eaten by its own trail.
       ctx.fillStyle = '#ff5a1e';
       for (let i = 1; i <= 4; i += 1) {
         ctx.globalAlpha = 0.5 - i * 0.1;
         ctx.beginPath();
-        ctx.arc(p.x - p.vx * 0.02 * i, p.y + Math.sin(time * 10 + i) * 4, 20 - i * 3, 0, Math.PI * 2);
+        ctx.arc(p.x - p.vx * 0.02 * i, p.y + Math.sin(time * 10 + i) * 4, 26 - i * 3, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff6c8';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 28 * pulse, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // Ice wave: a rolling wall of shards along the ground.
       for (let i = 0; i < 5; i += 1) {
