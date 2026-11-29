@@ -459,19 +459,27 @@ function drawHUD(ctx, world, state) {
   if (a.meter >= 100) text(ctx, 'SURGE READY — H', HUD.barX + HUD.barW / 2, HUD.meterY + 26, 15, '#ffe9a8');
   if (b.meter >= 100) text(ctx, 'SURGE READY — /', VIEW_W - HUD.barX - HUD.barW / 2, HUD.meterY + 26, 15, '#d8f4ff');
 
-  // Timer in the middle.
-  const secs = Math.max(0, Math.ceil(world.timerFrames / 60));
-  ctx.fillStyle = 'rgba(20, 8, 24, 0.85)';
-  ctx.beginPath();
-  ctx.arc(VIEW_W / 2, HUD.barY + 16, HUD.timerR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = secs <= 10 ? '#ff5a1f' : '#ffe9c4';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  text(ctx, String(secs), VIEW_W / 2, HUD.barY + 18, 36, secs <= 10 ? '#ff8a5c' : '#ffffff');
+  // Timer in the middle — but NOT on the match-end screen, where the
+  // frozen round timer and round label would be stale ("59" / "ROUND 1"
+  // under an "EMBER WINS / Rounds 2 — 0" banner). Health bars, names,
+  // round pips and Surge meters above stay visible; only the timer and
+  // the round label are swapped for a "MATCH END" tag.
+  if (world.phase === 'matchEnd') {
+    text(ctx, 'MATCH END', VIEW_W / 2, HUD.barY + HUD.barH + 34, 18, '#ffe9c4');
+  } else {
+    const secs = Math.max(0, Math.ceil(world.timerFrames / 60));
+    ctx.fillStyle = 'rgba(20, 8, 24, 0.85)';
+    ctx.beginPath();
+    ctx.arc(VIEW_W / 2, HUD.barY + 16, HUD.timerR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = secs <= 10 ? '#ff5a1f' : '#ffe9c4';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    text(ctx, String(secs), VIEW_W / 2, HUD.barY + 18, 36, secs <= 10 ? '#ff8a5c' : '#ffffff');
 
-  // Round label under the timer.
-  text(ctx, `ROUND ${world.round}`, VIEW_W / 2, HUD.barY + HUD.barH + 34, 16, '#ffe9c4');
+    // Round label under the timer.
+    text(ctx, `ROUND ${world.round}`, VIEW_W / 2, HUD.barY + HUD.barH + 34, 16, '#ffe9c4');
+  }
 }
 
 function bar(ctx, x, y, w, h, hp, colors, leftSide) {
@@ -624,7 +632,7 @@ function drawTitle(ctx, state) {
   text(ctx, 'P1 — EMBER', 380, cy, 24, '#ffb347', 'left');
   text(ctx, 'P2 — FROST', 800, cy, 24, '#7fe3ff', 'left');
   const p1 = ['A / D — Move', 'W — Jump', 'S — Crouch / low block', 'F — Jab', 'G — Heavy', 'H — Surge (full meter)', 'Shift / double-tap — Dash'];
-  const p2 = ['← / → — Move', '↑ — Jump', '↓ — Crouch / low block', ', — Jab', '. — Heavy', '/ — Surge (full meter)', 'Shift / double-tap — Dash'];
+  const p2 = ['← / → — Move', '↑ — Jump', '↓ — Crouch / low block', ', — Jab', '. — Heavy', '/ — Surge (full meter)', 'double-tap ←/→ — Dash'];
   p1.forEach((line, i) => text(ctx, line, 380, cy + 34 + i * 26, 19, '#ffffff', 'left', 600));
   p2.forEach((line, i) => text(ctx, line, 800, cy + 34 + i * 26, 19, '#ffffff', 'left', 600));
   text(ctx, 'Hold AWAY from your rival to block — crouch to block low kicks', VIEW_W / 2, cy + 34 + 7 * 26 + 8, 19, '#ffe9a8');
