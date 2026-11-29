@@ -44,6 +44,13 @@ export class SoundEngine {
     if (this.master) this.master.gain.value = m ? 0 : 0.5;
   }
 
+  // Seconds per beat. Main raises the tempo in the last ten seconds of a
+  // round so the music tightens with the timer; the scheduler reads the
+  // live value on every tick.
+  setTempo(secondsPerBeat) {
+    this.beatSeconds = secondsPerBeat;
+  }
+
   // One oscillator blip with an optional pitch slide.
   tone(freq, endFreq, dur, type = 'sine', vol = 0.3, when = 0) {
     if (!this.ctx || this.muted) return;

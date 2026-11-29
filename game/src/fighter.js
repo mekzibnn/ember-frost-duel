@@ -147,7 +147,7 @@ export class Fighter {
     this.vy = 0;
     world.spawnSpark(this.x - dir * this.halfWidth, -this.height * 0.62, move.key === 'heavy' ? 'heavy' : 'hit');
     world.spawnFloater(this.x, -this.height - 14, `-${move.damage}`, move.key === 'heavy' ? '#ffd76a' : '#ffffff');
-    world.playSound(move.key === 'heavy' ? 'heavy' : 'jab');
+    world.playSound(move.sfx ?? (move.key === 'heavy' ? 'heavy' : 'jab'));
     if (this.hp <= 0) {
       this.fallDown(world);
       return { blocked: false, damage: move.damage, ko: true, hitstop: move.hitstop + 4 };

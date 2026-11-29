@@ -62,6 +62,7 @@ function pointInRect(p, r) {
 function startMatch() {
   sound.ensure();
   sound.play('click');
+  input.clear();
   state.world = new World(state.mode, (Math.random() * 0x7fffffff) | 0);
   state.world.onSound = (name) => sound.play(name);
   state.world.resetMatch();
@@ -157,6 +158,10 @@ if (shotKind) {
         if (p1in.dash === 999) p1in = { ...p1in, dash: world.p1.facing };
         if (p2in.dash === 999) p2in = { ...p2in, dash: world.p2.facing };
         world.update(p1in, p2in);
+        // The music tightens in the last ten seconds of a round.
+        if (world.phase === 'fight') {
+          sound.setTempo(world.timerFrames <= 600 ? 0.3 : 0.42);
+        }
         if (world.phase === 'intro') state.screen = 'versus';
         else if (world.phase === 'fight') state.screen = 'fight';
         else if (world.phase === 'roundEnd') state.screen = 'roundEnd';

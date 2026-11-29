@@ -164,6 +164,15 @@ export class Input {
     return out;
   }
 
+  // Drop every buffered press and click: call on a screen change so a
+  // button mashed on the title screen cannot fire a jab on frame one of
+  // the fight.
+  clear() {
+    this.pressed = [];
+    this.clicks = [];
+    this.dashTap = { p1: 0, p2: 0 };
+  }
+
   // Global keys main.js polls every frame.
   get pausePressed() {
     return this.consumePressed('KeyP') || this.consumePressed('Escape');

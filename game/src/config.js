@@ -8,6 +8,10 @@ export const GROUND_Y = 600;
 export const ARENA_LEFT = 70;
 export const ARENA_RIGHT = 1210;
 
+// Fighters are drawn this much larger than their logic boxes, so they
+// read at a glance on a small contact sheet while hitboxes stay exact.
+export const VISUAL_SCALE = 1.2;
+
 export const FPS = 60;
 export const ROUND_TIME_SECONDS = 60;
 export const ROUNDS_TO_WIN = 2;

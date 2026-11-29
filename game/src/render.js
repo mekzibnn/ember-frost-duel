@@ -3,7 +3,7 @@
 // the world and the screen state and draws them; it never changes game
 // state, except for stashing the button rectangles main.js hit-tests.
 
-import { GROUND_Y, HUD, STAGE, VIEW_H, VIEW_W } from './config.js';
+import { GROUND_Y, HUD, STAGE, VIEW_H, VIEW_W, VISUAL_SCALE } from './config.js';
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -176,9 +176,9 @@ function drawTorch(ctx, x, baseY, clock, phase) {
 function drawFighter(ctx, f, clock) {
   const c = f.colors;
   const h = f.height;
-  // Drawn 20% larger than the logic boxes: fighters must read at a glance
+  // Drawn larger than the logic boxes: fighters must read at a glance
   // on a small contact sheet, while the hitboxes stay exactly as tuned.
-  const s = (h / 148) * 1.2;
+  const s = (h / 148) * VISUAL_SCALE;
   const bob = f.state === 'idle' ? Math.sin(clock * 0.09 + f.x * 0.01) * 2.5 : 0;
   const crouchK = f.state === 'crouch' || f.crouchBlocking ? 0.62 : 1;
 

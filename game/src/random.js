@@ -31,6 +31,11 @@ export class Rng {
     return this.next() < p;
   }
 
+  // A random direction in radians, for sparks and bursts.
+  angle() {
+    return this.next() * Math.PI * 2;
+  }
+
   // One element of an array, uniformly.
   pick(list) {
     return list[Math.floor(this.next() * list.length)];

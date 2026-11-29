@@ -44,6 +44,22 @@ Hold **away** from your rival to block. **Enter / Space** starts and
 restarts, **P / Esc** pauses, **M** mutes. Mouse clicks work on the title
 and match-end buttons.
 
+## Screenshots
+
+Staged deterministically (`?shot=...&seed=7`, see `shots.json`):
+
+1. `1-fight.jpg` — mid-fight: Ember's jab landing with a hit spark.
+2. `2-title.jpg` — title screen with both fighters and the controls.
+3. `3-surge.jpg` — Ember's fireball flying at a blocking Frost.
+4. `4-ko.jpg` — match end: Ember wins, Frost down.
+
+## The CPU
+
+In VS CPU mode Frost is driven by a small brain that re-thinks every 12
+frames: it closes the distance, strikes inside its reach, sometimes
+blocks while Ember attacks, dashes away and retreats when its HP is low,
+and fires its Surge the moment the meter fills.
+
 ## Tech
 
 Vanilla canvas 2D, no libraries, no network requests, no external assets:

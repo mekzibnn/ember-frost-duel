@@ -115,7 +115,7 @@ export class World {
       color: '#ffffff', kind: 'flash',
     });
     for (let i = 0; i < n; i++) {
-      const a = this.rng.range(0, Math.PI * 2);
+      const a = this.rng.angle();
       const sp = this.rng.range(1.5, kind === 'heavy' ? 8 : 5.5);
       this.particles.push({
         x, y: GROUND_Y + y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1,
