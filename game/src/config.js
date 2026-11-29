@@ -1,114 +1,88 @@
-// Ember vs Frost — Twin Duel: all tuning numbers and palettes in one place.
-// Nothing here knows about the canvas or the keyboard; other modules read
-// these values so a balance tweak never means hunting through game logic.
+// Every tuning number, colour and fighter definition in one place.
+// The playfield is a fixed 1280x720 logical area; the renderer scales it
+// to the window, so no rule below depends on the screen size.
 
-export const VIEW_W = 1280;
-export const VIEW_H = 720;
-export const GROUND_Y = 600;
-export const ARENA_LEFT = 70;
-export const ARENA_RIGHT = 1210;
-
-// Fighters are drawn this much larger than their logic boxes, so they
-// read at a glance on a small contact sheet while hitboxes stay exact.
-export const VISUAL_SCALE = 1.2;
-
-export const FPS = 60;
-export const ROUND_TIME_SECONDS = 60;
+export const FIELD = { width: 1280, height: 720, groundY: 600 };
+export const STEP = 1 / 60;
+export const ARENA = { left: 90, right: 1190 };
+export const ROUND_SECONDS = 60;
 export const ROUNDS_TO_WIN = 2;
-export const GRAVITY = 0.85;
-export const MAX_FALL = 18;
-
-// Meter: 0..100. Surge costs a full bar.
-export const METER_MAX = 100;
-export const METER_ON_HIT_DEALT = 12;
-export const METER_ON_HIT_TAKEN = 8;
-export const METER_ON_BLOCK = 6;
-export const METER_ON_WHIFF = 4;
+export const SURGE_COST = 100;
+export const RAGE_HP = 25;
+export const RAGE_MULT = 1.15;
+export const COUNTER_MULT = 1.25;
 export const CHIP_FRACTION = 0.1;
-
-// Input buffering: an attack pressed this many frames before the last
-// move ends still comes out.
+export const COMBO_WINDOW = 60;
 export const INPUT_BUFFER_FRAMES = 8;
-export const DOUBLE_TAP_FRAMES = 18;
-export const DASH_COOLDOWN_FRAMES = 30;
-export const DASH_FRAMES = 14;
-export const DASH_SPEED = 13;
 
-// How long the versus intro shows "ROUND n" before "FIGHT!".
-export const INTRO_ROUND_FRAMES = 75;
-export const INTRO_FIGHT_FRAMES = 45;
-// How long a round-end banner stays up before the next round / match end.
-export const ROUND_END_FRAMES = 150;
-export const KO_SLOWMO_FRAMES = 30;
+/** Default seed for the staged screenshots, so every capture matches. */
+export const SHOT_SEED = 42;
 
 export const FIGHTERS = {
   ember: {
     id: 'ember',
     name: 'EMBER',
     title: 'Blade of the Dawn',
-    // Slim and quick: small hurtbox, fast walk, light hits.
-    height: 148,
-    halfWidth: 26,
-    walkSpeed: 4.6,
-    jumpSpeed: 15.5,
-    knockbackTaken: 1.0,
-    colors: {
-      main: '#ff5a1f',
-      bright: '#ffb347',
-      dark: '#8f1d12',
-      robe: '#c22e1e',
-      skin: '#f2c89b',
-      hair: '#2b1210',
-      glow: '#ffcf5e',
-      blade: '#ffe9c4',
-    },
+    height: 330,
+    halfWidth: 34,
+    walkSpeed: 340,
+    jumpVel: 980,
+    gravity: 2700,
+    spawnX: 460,
+    skin: '#f2c184',
+    hair: '#2b1a12',
+    main: '#e8392a',
+    dark: '#7a130d',
+    cloth: '#c22418',
+    accent: '#ffb03a',
+    glow: '#ff7a2a',
+    rim: '#ffd28a',
+    meter: '#ffcf3d',
   },
   frost: {
     id: 'frost',
     name: 'FROST',
-    title: 'Hammer of the Glacier',
-    // Big and heavy: wide hurtbox, slow walk, huge damage.
-    height: 196,
-    halfWidth: 42,
-    walkSpeed: 3.1,
-    jumpSpeed: 13.5,
-    knockbackTaken: 0.7,
-    colors: {
-      main: '#37b6ff',
-      bright: '#aee9ff',
-      dark: '#123a6e',
-      robe: '#1d5fa8',
-      skin: '#cfe8ff',
-      hair: '#e8f6ff',
-      glow: '#7fe3ff',
-      blade: '#d8f4ff',
-    },
+    title: 'Hammer of the Deep Cold',
+    height: 382,
+    halfWidth: 46,
+    walkSpeed: 255,
+    jumpVel: 900,
+    gravity: 2700,
+    spawnX: 820,
+    skin: '#bfe6f2',
+    hair: '#dceeff',
+    main: '#2f7fd0',
+    dark: '#123a6b',
+    cloth: '#1d5ea8',
+    accent: '#7fd4ff',
+    glow: '#4fb8ff',
+    rim: '#cfeeff',
+    meter: '#7fd4ff',
   },
 };
 
-export const STAGE = {
-  skyTop: '#2b1a4e',
-  skyMid: '#c94b6d',
-  skyLow: '#ff9a3d',
-  sun: '#ffd76a',
-  sunGlow: 'rgba(255, 190, 90, 0.55)',
-  mountainFar: '#4a2a63',
-  mountainNear: '#33204a',
-  shrine: '#241536',
-  floorTop: '#7a5230',
-  floorDark: '#4a2f1c',
-  floorLine: '#3a2413',
-  torchFlame: '#ffb347',
-  torchCore: '#fff3c4',
+export const PALETTE = {
+  skyTop: '#2a1040',
+  skyMid: '#7a2a5e',
+  skyLow: '#e2603a',
+  horizon: '#f7a44a',
+  sunCore: '#ffe9a3',
+  sunEdge: '#ff9a3c',
+  mountainFar: '#4a2358',
+  mountainNear: '#341641',
+  silhouette: '#241031',
+  floor: '#6b4a2f',
+  floorDark: '#4a2c1c',
+  floorLine: '#3d2a1a',
+  torchPole: '#3a2415',
+  flameCore: '#ffe27a',
+  flameEdge: '#ff7a1e',
+  hudBg: '#1c0f22',
+  hudBorder: '#0d060f',
+  text: '#fff3df',
+  muted: '#c9a98f',
+  gold: '#ffcf3d',
+  white: '#ffffff',
 };
 
-export const HUD = {
-  barY: 34,
-  barH: 26,
-  barX: 40,
-  barW: 470,
-  nameY: 26,
-  timerR: 34,
-  meterY: 68,
-  meterH: 10,
-};
+export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

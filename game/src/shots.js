@@ -1,141 +1,148 @@
-// Screenshot staging: build a fresh world from a fixed seed, play an
-// autopilot for a fixed number of frames, then hand the frozen world back
-// for two renders. Everything here is deterministic — same seed, same
-// pixels — so the cover shot the judge sees is the one we verified.
-//
-// Autopilot: both fighters use the world's CPU brain (aggressive), except
-// the KO shot, where Frost stands passive so Ember can finish the match.
+// Deterministic staged screenshots: from a fresh seeded world, a small
+// scripted autopilot plays a fixed number of steps, the effects from the
+// events it produces are dressed up, and the frame is frozen exactly
+// where the brief wants it — a heavy connecting, a Surge detonating on a
+// guard, a KO, or the title screen. `stepWorld` is worldStep, handed in
+// so this file stays free of the match rules themselves.
 
-import { World } from './world.js';
-import { METER_MAX } from './config.js';
+import { FIELD } from './config.js';
+import { worldForceMatchEnd } from './world.js';
 
-const IDLE_INPUT = { move: 0, jump: false, crouch: false, attack: null, dash: 0 };
+function neutral() {
+  return { move: 0, jump: false, crouch: false, jab: false, heavy: false, low: false, surge: false, dash: false };
+}
 
-// Run the world forward `frames` steps with both sides on autopilot.
-// `passiveP2` makes Frost stand still (used for the KO shot).
-function autopilot(world, frames, passiveP2 = false) {
-  for (let i = 0; i < frames; i++) {
-    const p1 = world.cpuInputFor(0);
-    const p2 = passiveP2 ? IDLE_INPUT : world.cpuInputFor(1);
-    world.update(p1, p2);
-    if (world.phase === 'matchEnd') break;
+/** Translate world events into visible effects at the moment they happen. */
+function feedEvents(fx, world, events) {
+  for (const ev of events) {
+    const attacker = world.fighters.find((f) => f.def.id === ev.attacker);
+    if (ev.kind === 'hit') {
+      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.45 : 1.1, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
+      fx.addFloat(ev.x, ev.y - 78, `-${ev.damage}`, '#ffd28a', ev.counter ? 56 : 46);
+      if (ev.counter) fx.addFloat(ev.x, ev.y - 140, 'COUNTER!', '#ffe94a', 42);
+      if (ev.heavy && attacker) {
+        fx.spawnTrail(
+          attacker.x + attacker.facing * 30, attacker.y - attacker.def.height * 0.5,
+          attacker.x + attacker.facing * (attacker.def.halfWidth + 110), attacker.y - attacker.def.height * 0.42,
+          attacker.def.glow, 13,
+        );
+      }
+    } else if (ev.kind === 'block') {
+      fx.spawnBlock(ev.x, ev.y);
+      if (ev.chip) fx.addFloat(ev.x, ev.y - 70, `-${ev.chip}`, '#9fdcff', 30);
+    } else if (ev.kind === 'dash' || ev.kind === 'land') {
+      // The KO shot stages its own burst after repositioning the pair,
+      // so a 'ko' event here adds nothing.
+      fx.spawnDust(ev.x, FIELD.groundY, ev.kind === 'dash' ? 8 : 6);
+    }
   }
 }
 
-// The fight shot wants a visible hit: after the free play, walk Ember into
-// range, throw a jab, and step until the spark is on screen.
-function stageFight(world) {
-  autopilot(world, 6 * 60);
-  if (world.phase !== 'fight') return;
-  // Clear any stale sparks / damage numbers from the free play so the
-  // cover shows exactly one hit: the staged jab.
-  world.particles = [];
-  world.floaters = [];
-  const e = world.p1;
-  const f = world.p2;
-  // Stage the pair close together — near enough for the jab to land, far
-  // enough that the bodies never overlap on screen.
-  e.x = 540;
-  f.x = 665;
-  e.facing = 1;
-  f.facing = -1;
-  e.hp = 78;
-  f.hp = 64;
-  e.meter = 55;
-  f.meter = 40;
-  e.state = 'idle';
-  e.t = 0;
-  f.state = 'idle';
-  f.t = 0;
-  e.startAttack('jab');
-  // Step until the jab lands (the spark exists) or the window passes.
-  for (let i = 0; i < 12 && !e.attackHit; i++) {
-    world.update(IDLE_INPUT, IDLE_INPUT);
-    if (world.phase !== 'fight') break;
-  }
-  // Let the spark bloom for two frames so it reads at full size.
-  for (let i = 0; i < 2; i++) world.update(IDLE_INPUT, IDLE_INPUT);
-}
+export function stageShot(name, world, fx, stepWorld) {
+  const [ember, frost] = world.fighters;
+  const events = [];
 
-function stageSurge(world) {
-  autopilot(world, 5 * 60);
-  if (world.phase !== 'fight') return;
-  world.particles = [];
-  world.floaters = [];
-  const e = world.p1;
-  const f = world.p2;
-  // Ember at mid-range with a full meter; Frost holding a block.
-  e.x = 430;
-  f.x = 760;
-  e.facing = 1;
-  f.facing = -1;
-  e.hp = 88;
-  f.hp = 71;
-  e.meter = METER_MAX;
-  f.meter = 62;
-  e.state = 'idle';
-  e.t = 0;
-  f.state = 'idle';
-  f.t = 0;
-  e.startAttack('surge');
-  // Step until the fireball is flying; Frost blocks by holding away.
-  const blockInput = { move: 1, jump: false, crouch: false, attack: null, dash: 0 };
-  for (let i = 0; i < 60; i++) {
-    world.update(IDLE_INPUT, blockInput);
-    if (world.phase !== 'fight') break;
-    if (world.projectiles.length > 0) {
+  // Drive the world with a per-frame input function until `stopWhen` says
+  // the frozen moment has arrived (or the frame budget runs out).
+  function drive(maxFrames, inputFn, stopWhen) {
+    for (let frame = 0; frame < maxFrames; frame += 1) {
+      events.length = 0;
+      stepWorld(world, inputFn(frame), events);
+      feedEvents(fx, world, events);
+      if (stopWhen && stopWhen(frame, events)) return frame;
+    }
+    return -1;
+  }
+
+  if (name === 'title') {
+    return { screen: 'title', time: 2.2 };
+  }
+
+  if (name === 'fight') {
+    // Close range, round 1, three seconds in: Ember's heavy is about to
+    // land on Frost, who already ate two jabs (combo 2, 62 HP left).
+    // The pair stands a little apart so the spark never swallows Ember.
+    world.phase = 'fight';
+    world.phaseT = 0;
+    world.timerFrames = 57 * 60;
+    world.round = 1;
+    ember.x = 540;
+    frost.x = 720;
+    ember.hp = 100;
+    frost.hp = 62;
+    ember.combo = 2;
+    ember.comboTimer = 50;
+    ember.meter = 34;
+    frost.meter = 41;
+    drive(60, (frame) => {
+      const p1 = neutral();
+      if (frame === 0) p1.heavy = true;
+      return [p1, neutral()];
+    }, (_frame, evs) => evs.some((e) => e.kind === 'hit' && e.move === 'heavy'));
+    return { screen: 'fight', time: 3.0 };
+  }
+
+  if (name === 'surge') {
+    // Ember casts at full meter; the fireball crosses the arena and is
+    // frozen a blink before it detonates on Frost's raised guard, so the
+    // ball itself is still in the frame when the burst goes off.
+    world.phase = 'fight';
+    world.phaseT = 0;
+    world.timerFrames = 55 * 60;
+    world.round = 1;
+    ember.x = 520;
+    frost.x = 860;
+    ember.hp = 100;
+    frost.hp = 88;
+    ember.meter = 100;
+    frost.meter = 22;
+    drive(160, (frame) => {
+      const p1 = neutral();
+      if (frame === 0) p1.surge = true;
+      const p2 = neutral();
+      p2.move = 1; // Frost holds away: a standing block.
+      return [p1, p2];
+    }, () => {
       const pr = world.projectiles[0];
-      if (Math.abs(pr.x - f.x) < 260) break;
-    }
+      return !!pr && pr.x + pr.w / 2 >= frost.x - frost.def.halfWidth - 24;
+    });
+    const burstX = frost.x - frost.def.halfWidth - 6;
+    const burstY = FIELD.groundY - 190;
+    fx.spawnSurgeBurst(burstX, burstY, '#ff8a2a');
+    fx.addFloat(burstX - 60, burstY - 150, 'SURGE!', '#ffd28a', 52);
+    return { screen: 'fight', time: 3.0 };
   }
-  // A few more frames so the fireball is clearly mid-flight.
-  for (let i = 0; i < 6; i++) world.update(IDLE_INPUT, blockInput);
-}
 
-function stageKo(world) {
-  // Ember already leads one round, so a single KO ends the match.
-  world.fighters[0].wins = 1;
-  world.p2.hp = 9;
-  autopilot(world, 9 * 60, true);
-  // If the passive Frost somehow survived, finish the job directly.
-  if (world.phase === 'fight') {
-    world.p2.hp = 1;
-    const e = world.p1;
-    e.x = world.p2.x - 90;
-    e.facing = 1;
-    e.state = 'idle';
-    e.t = 0;
-    e.startAttack('heavy');
-    for (let i = 0; i < 40 && world.phase === 'fight'; i++) {
-      world.update(IDLE_INPUT, IDLE_INPUT);
-    }
+  if (name === 'ko') {
+    // Round 2, Frost on 10 HP: one more Ember heavy ends the match.
+    // After the fall the pair is pulled apart for the match-end screen,
+    // so the winner stands clear of the button and the burst.
+    world.phase = 'fight';
+    world.phaseT = 0;
+    world.timerFrames = 40 * 60;
+    world.round = 2;
+    ember.wins = 1;
+    frost.wins = 0;
+    ember.x = 560;
+    frost.x = 700;
+    ember.hp = 100;
+    frost.hp = 10;
+    ember.meter = 58;
+    frost.meter = 30;
+    drive(90, (frame) => {
+      const p1 = neutral();
+      if (frame === 0) p1.heavy = true;
+      return [p1, neutral()];
+    }, (_frame, evs) => evs.some((e) => e.kind === 'ko'));
+    worldForceMatchEnd(world, 'ember');
+    ember.x = 430;
+    // A fallen body stretches about 500 px to the right of its origin,
+    // so Frost parks at 760: head just inside the right edge.
+    frost.x = 760;
+    fx.spawnHit(frost.x + 250, FIELD.groundY - 100, 1.4, '#ff5a2a', false, true);
+    fx.spawnDust(frost.x + 150, FIELD.groundY, 14);
+    return { screen: 'matchEnd', time: 4.0 };
   }
-  // Let the round-end banner play out into the match-end screen.
-  for (let i = 0; i < 200 && world.phase !== 'matchEnd'; i++) {
-    world.update(IDLE_INPUT, IDLE_INPUT);
-  }
-  // A few frames into matchEnd so the winner's pose settles, then pose
-  // the pair clear of the centered FIGHT AGAIN button: winner left,
-  // loser lying right.
-  for (let i = 0; i < 10; i++) world.update(IDLE_INPUT, IDLE_INPUT);
-  world.p1.x = 320;
-  world.p1.facing = 1;
-  world.p2.x = 960;
-  world.p2.facing = -1;
-}
 
-// Build the staged world for one shot kind. Returns the world; main.js
-// reads its phase to pick the screen. Mode is forced to '2p' so the
-// scripted inputs below are honored exactly (in 'cpu' mode the world
-// would override P2's input with the AI brain).
-export function stageShot(kind, seed) {
-  const world = new World('cpu', seed);
-  world.onSound = null;
-  if (kind === 'title') return world; // title screen needs no fight
-  world.mode = '2p';
-  world.resetMatch();
-  if (kind === 'fight') stageFight(world);
-  else if (kind === 'surge') stageSurge(world);
-  else if (kind === 'ko') stageKo(world);
-  return world;
+  return { screen: 'title', time: 0 };
 }

@@ -1,193 +1,174 @@
-// Boot and the fixed-step loop. Owns the screen state machine (title,
-// versus intro, fight, round end, match end, pause), wires input + audio +
-// world + render together, and runs screenshot mode (?shot=kind&seed=N):
-// stage the world, render it twice, set window.__shotReady.
+// Boot and the game loop. Two ways to run: a live match (title screen,
+// fixed 1/60-second steps, keyboard + mouse, CPU or a second player), or
+// a staged screenshot (`?shot=fight|title|surge|ko&seed=N`) that stages a
+// frozen moment, paints it twice and raises `window.__shotReady`.
 
-import { Fighter } from './fighter.js';
-import { Input } from './input.js';
-import { SoundEngine } from './audio.js';
-import { World } from './world.js';
-import { draw } from './render.js';
+import { FIELD, SHOT_SEED, STEP } from './config.js';
+import { createWorld, resetWorld, startRound, worldStep, worldCpuInput } from './world.js';
+import { createRenderer } from './render.js';
+import { createInput } from './input.js';
+import { createEffects } from './effects.js';
+import { createAudio } from './audio.js';
 import { stageShot } from './shots.js';
-import { FIGHTERS, VIEW_H, VIEW_W } from './config.js';
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
-
 const params = new URLSearchParams(window.location.search);
-const shotKind = params.get('shot');
-const shotSeed = Number(params.get('seed') || '7');
+const shotName = params.get('shot');
+const seed = Number(params.get('seed') || SHOT_SEED);
 
-const sound = new SoundEngine();
-const input = new Input(canvas);
-input.onFirstInteract = () => {
-  sound.ensure();
-};
+const renderer = createRenderer(canvas);
+const audio = createAudio();
+const fx = createEffects();
+const world = createWorld(seed);
+startRound(world);
 
-const state = {
-  screen: 'title',
-  world: new World('cpu', 7),
-  mode: 'cpu',
-  titleClock: 0,
-  titleFighters: [
-    new Fighter(FIGHTERS.ember, 170, 1),
-    new Fighter(FIGHTERS.frost, 1110, -1),
-  ],
-  muted: false,
-  rects: {},
-  pausedFrom: null,
-};
-
-state.world.onSound = (name) => sound.play(name);
-state.titleFighters[0].state = 'idle';
-state.titleFighters[1].state = 'idle';
+let screen = 'title';
+let mode = 'cpu';
+let time = 0;
 
 function setStatus(text) {
   if (statusEl) statusEl.textContent = text;
 }
 
-function fitCanvas() {
-  const scale = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-  canvas.style.width = `${Math.floor(VIEW_W * scale)}px`;
-  canvas.style.height = `${Math.floor(VIEW_H * scale)}px`;
-}
-window.addEventListener('resize', fitCanvas);
-fitCanvas();
-
-function pointInRect(p, r) {
-  return r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-}
-
 function startMatch() {
-  sound.ensure();
-  sound.play('click');
-  input.clear();
-  state.world = new World(state.mode, (Math.random() * 0x7fffffff) | 0);
-  state.world.onSound = (name) => sound.play(name);
-  state.world.resetMatch();
-  state.screen = 'versus';
-  sound.startMusic();
-  setStatus('Round 1 — Ember versus Frost. Fight!');
+  audio.ensure();
+  audio.setMusic(true);
+  resetWorld(world);
+  screen = 'fight';
+  setStatus(mode === 'cpu' ? 'Ember vs Frost — VS CPU' : 'Ember vs Frost — 2P Local');
 }
 
-function backToTitle() {
-  state.world = new World(state.mode, 7);
-  state.world.onSound = (name) => sound.play(name);
-  state.screen = 'title';
-  sound.stopMusic();
-  setStatus('Ember vs Frost — Twin Duel. Title screen.');
-}
-
-// ---- screenshot mode: stage, render twice, flag ready ----
-if (shotKind) {
-  const world = stageShot(shotKind, shotSeed);
-  state.world = world;
-  state.world.onSound = null;
-  if (shotKind === 'title') {
-    state.screen = 'title';
-    setStatus('Ember vs Frost — Twin Duel. Title screen.');
-  } else if (world.phase === 'matchEnd') {
-    state.screen = 'matchEnd';
-    setStatus('Ember wins the match.');
-  } else if (world.phase === 'roundEnd') {
-    state.screen = 'roundEnd';
-    setStatus('Round over.');
-  } else {
-    state.screen = 'fight';
-    setStatus('Fight in progress.');
+function handleUi(input) {
+  if (input.takeUi('mute')) {
+    const muted = audio.toggleMute();
+    setStatus(muted ? 'Muted — press M to unmute' : 'Sound on');
   }
-  draw(ctx, state);
-  draw(ctx, state);
-  window.__shotReady = true;
+  if (input.takeUi('modeCpu') && screen === 'title') mode = 'cpu';
+  if (input.takeUi('mode2p') && screen === 'title') mode = '2p';
+  if (input.takeUi('confirm')) {
+    if (screen === 'title' || screen === 'matchEnd') startMatch();
+    else if (screen === 'pause') screen = 'fight';
+  }
+  if (input.takeUi('pause')) {
+    if (screen === 'fight') screen = 'pause';
+    else if (screen === 'pause') screen = 'fight';
+  }
+}
+
+function handleClicks(input) {
+  for (const click of input.takeClicks()) {
+    audio.ensure();
+    audio.click();
+    for (const btn of renderer.buttons()) {
+      if (click.x >= btn.x && click.x <= btn.x + btn.w && click.y >= btn.y && click.y <= btn.y + btn.h) {
+        if (btn.id === 'cpu') mode = 'cpu';
+        else if (btn.id === '2p') mode = '2p';
+        else if (btn.id === 'start' || btn.id === 'again') startMatch();
+      }
+    }
+  }
+}
+
+function feedEvents(events) {
+  for (const ev of events) {
+    const attacker = world.fighters.find((f) => f.def.id === ev.attacker);
+    const defender = world.fighters.find((f) => f.def.id === ev.defender);
+    if (ev.kind === 'hit') {
+      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.9 : 1.2, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
+      fx.addFloat(ev.x, ev.y - 78, `-${ev.damage}`, '#ffd28a', ev.counter ? 56 : 46);
+      if (ev.counter) {
+        fx.addFloat(ev.x, ev.y - 140, 'COUNTER!', '#ffe94a', 42);
+        audio.counter();
+      } else if (ev.heavy) {
+        audio.heavy();
+      } else {
+        audio.jab();
+      }
+      if (ev.heavy && attacker) {
+        fx.spawnTrail(
+          attacker.x + attacker.facing * 30, attacker.y - attacker.def.height * 0.5,
+          attacker.x + attacker.facing * (attacker.def.halfWidth + 110), attacker.y - attacker.def.height * 0.42,
+          attacker.def.glow, 13,
+        );
+      }
+    } else if (ev.kind === 'block') {
+      fx.spawnBlock(ev.x, ev.y);
+      if (ev.chip) fx.addFloat(ev.x, ev.y - 70, `-${ev.chip}`, '#9fdcff', 30);
+      audio.block();
+    } else if (ev.kind === 'surge') {
+      if (ev.owner === 'ember') audio.surgeFire();
+      else audio.surgeIce();
+    } else if (ev.kind === 'ko') {
+      audio.ko();
+      fx.spawnHit(ev.x, ev.y, 2.1, '#ff5a2a', false, true);
+    } else if (ev.kind === 'fight') {
+      audio.roundStart();
+    } else if (ev.kind === 'dash') {
+      fx.spawnDust(ev.x, FIELD.groundY, 8);
+      audio.dash();
+    } else if (ev.kind === 'land') {
+      fx.spawnDust(ev.x, FIELD.groundY, 6);
+      audio.land(ev.hard);
+    } else if (ev.kind === 'jump') {
+      audio.jump();
+    } else if (ev.kind === 'rage') {
+      fx.addFloat(ev.x, ev.y - 40, 'RAGE!', '#ff5a2a', 44);
+    }
+  }
+}
+
+if (shotName) {
+  // Staged screenshot: freeze the staged moment, paint it twice so the
+  // trailing bars and particles settle, then signal the capturer on the
+  // next painted frame — a flag set mid-frame can be screenshotted
+  // before the canvas is presented.
+  const staged = stageShot(shotName, world, fx, worldStep);
+  screen = staged.screen;
+  time = staged.time;
+  renderer.draw({ world, fx, screen, time, mode: 'cpu' });
+  renderer.draw({ world, fx, screen, time, mode: 'cpu' });
+  setStatus(`Ember vs Frost — shot ${shotName} staged`);
+  requestAnimationFrame(() => {
+    window.__shotReady = true;
+  });
 } else {
-  // ---- normal play: fixed-step loop at 60 Hz ----
+  const input = createInput(canvas);
+  setStatus('Ember vs Frost — Twin Duel. Press Enter or click START FIGHT.');
+  window.addEventListener('keydown', () => audio.ensure());
+  window.addEventListener('pointerdown', () => audio.ensure());
+
   let last = performance.now();
   let acc = 0;
-  const STEP = 1000 / 60;
-  let frame = 0;
-
-  function step() {
-    frame++;
-    input.beginFrame(frame);
-    const world = state.world;
-
-    if (input.mutePressed) {
-      state.muted = !state.muted;
-      sound.setMuted(state.muted);
-    }
-
-    if (state.screen === 'title') {
-      state.titleClock++;
-      for (const click of input.takeClicks()) {
-        if (pointInRect(click, state.rects.modeCpu)) {
-          state.mode = 'cpu';
-          sound.ensure();
-          sound.play('click');
-        } else if (pointInRect(click, state.rects.mode2p)) {
-          state.mode = '2p';
-          sound.ensure();
-          sound.play('click');
-        } else if (pointInRect(click, state.rects.start)) {
-          startMatch();
-        }
-      }
-      if (input.confirmPressed) startMatch();
-    } else if (state.screen === 'pause') {
-      if (input.pausePressed || input.confirmPressed) {
-        state.screen = state.pausedFrom || 'fight';
-        setStatus('Fight resumed.');
-      }
-      input.takeClicks();
-    } else if (state.screen === 'matchEnd') {
-      for (const click of input.takeClicks()) {
-        if (pointInRect(click, state.rects.again)) startMatch();
-      }
-      if (input.confirmPressed) startMatch();
-    } else {
-      // versus / fight / roundEnd: the world drives the screen.
-      if (input.pausePressed && world.phase === 'fight') {
-        state.pausedFrom = 'fight';
-        state.screen = 'pause';
-        setStatus('Paused. Press P to resume.');
-        input.takeClicks();
-      } else {
-        let p1in = input.fighterInput(0);
-        let p2in = input.fighterInput(1);
-        // Shift with no direction = dash toward the opponent.
-        if (p1in.dash === 999) p1in = { ...p1in, dash: world.p1.facing };
-        if (p2in.dash === 999) p2in = { ...p2in, dash: world.p2.facing };
-        world.update(p1in, p2in);
-        // The music tightens in the last ten seconds of a round.
-        if (world.phase === 'fight') {
-          sound.setTempo(world.timerFrames <= 600 ? 0.3 : 0.42);
-        }
-        if (world.phase === 'intro') state.screen = 'versus';
-        else if (world.phase === 'fight') state.screen = 'fight';
-        else if (world.phase === 'roundEnd') state.screen = 'roundEnd';
-        else if (world.phase === 'matchEnd') {
-          state.screen = 'matchEnd';
-          setStatus(`${world.fighters[world.matchWinner].name} wins the match!`);
-        }
-        input.takeClicks();
-      }
-    }
-
-    draw(ctx, state);
-  }
-
-  function loop(now) {
-    acc += now - last;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
-    let n = 0;
-    while (acc >= STEP && n < 4) {
-      step();
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 5) {
       acc -= STEP;
-      n++;
+      steps += 1;
+      time += STEP;
+      input.tick();
+      handleUi(input);
+      handleClicks(input);
+      if (screen === 'fight') {
+        const inputs = input.snapshot();
+        if (mode === 'cpu' && world.phase === 'fight') {
+          inputs[1] = worldCpuInput(world, world.fighters[1], world.fighters[0]);
+        }
+        const events = [];
+        worldStep(world, inputs, events);
+        feedEvents(events);
+        fx.update(STEP);
+        if (world.phase === 'matchEnd') screen = 'matchEnd';
+      } else {
+        fx.update(STEP);
+      }
     }
-    if (n === 4) acc = 0; // drop backlog after a long stall
-    requestAnimationFrame(loop);
+    audio.update();
+    renderer.draw({ world, fx, screen, time, mode });
   }
-  setStatus('Ember vs Frost — Twin Duel. Title screen.');
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 }

@@ -1,34 +1,21 @@
+[![make.fun · best-two-player-fighting-game-20261129-1200](https://make.fun/badge/best-two-player-fighting-game-20261129-1200.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200)
+[![rank](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/rank.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200/leaderboard)
+[![reward](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/reward.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200)
+
 # Ember vs Frost — Twin Duel
 
-[![make.fun competition](https://make.fun/badge/best-two-player-fighting-game-20261129-1200.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
-[![make.fun rank](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/rank.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
-[![make.fun reward](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/reward.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
+A complete two-player fighting game that runs offline in a desktop
+browser from its own static files — no network, no libraries, just
+vanilla Canvas 2D and synthesised WebAudio. **Ember**, the fast red
+swordsman, duels **Frost**, the slow blue ice giant with a war hammer,
+in a Sunset Shrine arena. Best of three rounds, 60 seconds each, first
+to two rounds takes the match.
 
-A two-player fighting game for the [make.fun](https://make.fun)
-**best-two-player-fighting-game-20261129-1200** competition. Two rivals meet
-on a sunset shrine stage: **Ember**, a quick fire swordsman with a long thin
-katana, against **Frost**, a heavy ice giant swinging a war hammer. Best of
-3 rounds, 60 seconds each — first to 2 rounds takes the match.
+## How to play
 
-## How it plays
-
-- **Different reach, different risk.** Jab is fast and short and chains
-  twice; Heavy is slow with long reach, big damage and knockback; the low
-  kick from a crouch can only be blocked low.
-- **Surge meter.** Attacking, taking hits and blocking fill the meter.
-  At full meter, Ember throws a fireball and Frost calls down a ground
-  ice wave.
-- **Blocking.** Hold away from your rival to block (chip damage only);
-  crouch + away blocks low kicks. A wrong block eats the full hit.
-- **Feel.** Hit-stop on every connect, screen shake and a white flash on
-  heavy hits, hit sparks with floating damage numbers, KO slow-motion,
-  dash afterimages, and an 8-frame input buffer so attacks come out when
-  you mean them.
-- **Modes.** VS CPU (Frost driven by an AI that closes in, strikes in
-  range, blocks sometimes and retreats at low HP) or 2P LOCAL on one
-  keyboard.
-
-## Controls
+Open `game/index.html` from any static server (for example
+`node serve.ts` and visit http://localhost:8080) and click
+**START FIGHT**, or press Enter.
 
 | | P1 — Ember | P2 — Frost |
 | --- | --- | --- |
@@ -38,42 +25,67 @@ katana, against **Frost**, a heavy ice giant swinging a war hammer. Best of
 | Jab | F | , |
 | Heavy | G | . |
 | Surge (full meter) | H | / |
-| Dash | Shift, or double-tap A / D | Shift, or double-tap ← / → |
+| Dash | Shift, or double-tap a direction | double-tap ← / → |
 
-Hold **away** from your rival to block. **Enter / Space** starts and
-restarts, **P / Esc** pauses, **M** mutes. Mouse clicks work on the title
-and match-end buttons.
+Hold **away** from your rival to block — crouch to block low kicks.
+`1` picks VS CPU, `2` picks 2P Local, `P` / `Esc` pauses, `M` mutes.
+
+## What is new in v2
+
+- **Bigger fighters, closer duels** — Ember stands 330 px tall and
+  Frost 382 px, spawned close together so the fight reads at a glance,
+  with rim light, weapon arc trails and a layered spark on every hit.
+- **Air attacks** — jump and press jab or heavy for an air strike.
+- **Combo counter** — consecutive hits build a `HITS xN` counter and
+  bonus meter.
+- **Counter-hits** — catching a rival mid-wind-up deals 1.25× damage,
+  with a bigger spark and extra hitstop.
+- **Rage** — under 25 HP a fighter ignites: 1.15× damage and a
+  flickering aura.
+- **Surge projectiles** — a full meter unleashes Ember's fireball or
+  Frost's rolling ice wave; both are blockable, for chip damage.
+- **A smarter CPU** — it blocks on your wind-up, punishes whiffed
+  swings, spends a full meter at once and retreats when hurt.
+- **A livelier stage** — drifting embers, sun rays, bigger torches
+  with animated flames, foreground grass and stones.
+- **Feel** — hitstop on every connect, screen shake, floating damage
+  numbers, trailing damage on the health bars, round stars, and a
+  synth soundtrack with a bass-and-hat loop.
 
 ## Screenshots
 
-Staged deterministically (`?shot=...&seed=7`, see `shots.json`):
+The four screenshots are real renders of the game's own code, staged
+deterministically with `?shot=fight|title|surge|ko&seed=42` (see
+`game/src/shots.js`): the cover freezes Ember's heavy connecting on
+Frost with a giant spark and a big damage number, the title shows both
+fighters in full, the Surge shot catches the fireball detonating on
+Frost's guard, and the KO shot shows the match-end screen.
 
-1. `1-fight.jpg` — mid-fight: Ember's jab landing with a hit spark.
-2. `2-title.jpg` — title screen with both fighters and the controls.
-3. `3-surge.jpg` — Ember's fireball flying at a blocking Frost.
-4. `4-ko.jpg` — match end: Ember wins, Frost down.
+## Structure
 
-## The CPU
+One file, one job, under `game/src/`:
 
-In VS CPU mode Frost is driven by a small brain that re-thinks every 12
-frames: it closes the distance, strikes inside its reach, sometimes
-blocks while Ember attacks, dashes away and retreats when its HP is low,
-and fires its Surge the moment the meter fills.
+- `config.js` — every tuning number, colour and fighter definition.
+- `random.js` — seeded RNG for deterministic screenshots.
+- `moves.js` — the move table per fighter, including air moves.
+- `fighter.js` — the fighter state machine: idle, walk, jump, crouch,
+  dash, attack, block, hit, ko, rage.
+- `world.js` — match rules: rounds, timer, meter, combos,
+  counter-hits, Surge projectiles, blocking and chip, the CPU brain.
+- `effects.js` — particles, sparks, weapon trails, dust, floating
+  damage numbers, screen shake.
+- `input.js` — keyboard for both players, input buffering, mouse
+  clicks, pause.
+- `audio.js` — synthesised sound effects and the music loop.
+- `render.js` — the stage, the fighters with rim light, the HUD,
+  banners and screens.
+- `shots.js` — deterministic staged screenshots.
+- `main.js` — boot, the fixed 1/60-second loop, screens, `?shot=`.
 
-## Tech
-
-Vanilla canvas 2D, no libraries, no network requests, no external assets:
-the stage, fighters and effects are all drawn procedurally from code, and
-all sound is synthesized with WebAudio. Fixed-step 60 Hz simulation.
-Screenshots are staged deterministically (`?shot=fight|title|surge|ko`
-with a fixed seed) — see `shots.json`.
-
-## Run it
-
-```sh
-node serve.ts        # then open http://localhost:8080
-```
+`main.ts` at the repository root hands the entry in: it copies `game/`
+and `screenshots/` to the output directory and writes `dossier.json`
+with `buildDossier` from `vendor/makefun-game.ts`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see `LICENSE`.

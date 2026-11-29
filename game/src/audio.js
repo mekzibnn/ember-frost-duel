@@ -1,197 +1,177 @@
-// Sound: every effect is synthesized with WebAudio oscillators and noise —
-// no audio files, no network. The context only starts after the first user
-// interaction (a click or a key), per browser rules; before that every call
-// is a silent no-op. Music is a tiny bass + hat loop that can be muted
-// with M.
+// All sound is synthesised here with WebAudio — oscillators and filtered
+// noise, no audio files. The context only starts after a first gesture,
+// and the fight music is a quiet bass-and-hat loop scheduled ahead.
 
-export class SoundEngine {
-  constructor() {
-    this.ctx = null;
-    this.master = null;
-    this.musicGain = null;
-    this.muted = false;
-    this.musicOn = false;
-    this.musicTimer = null;
-    this.musicStep = 0;
-    // A slow dawn-duel bass line: root notes in Hz.
-    this.bassLine = [55, 55, 65.41, 49, 55, 55, 73.42, 65.41];
-    this.beatSeconds = 0.42;
-  }
+export function createAudio() {
+  let ctx = null;
+  let master = null;
+  let musicGain = null;
+  let muted = false;
+  let musicOn = false;
+  let nextNote = 0;
+  let step = 0;
+  const BASS = [55, 55, 65.41, 49, 55, 55, 73.42, 65.41];
 
-  ensure() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+  function ensure() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
       return true;
     }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
-      this.master.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.16;
-      this.musicGain.connect(this.master);
-      return true;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.55;
+      master.connect(ctx.destination);
+      musicGain = ctx.createGain();
+      musicGain.gain.value = 0.16;
+      musicGain.connect(master);
+      nextNote = ctx.currentTime + 0.1;
     } catch {
       return false;
     }
+    return true;
   }
 
-  setMuted(m) {
-    this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.5;
-  }
-
-  // Seconds per beat. Main raises the tempo in the last ten seconds of a
-  // round so the music tightens with the timer; the scheduler reads the
-  // live value on every tick.
-  setTempo(secondsPerBeat) {
-    this.beatSeconds = secondsPerBeat;
-  }
-
-  // One oscillator blip with an optional pitch slide.
-  tone(freq, endFreq, dur, type = 'sine', vol = 0.3, when = 0) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime + when;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t0);
-    if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), t0 + dur);
+  function tone(freq, endFreq, dur, type, vol, when) {
+    if (!ctx || !master) return;
+    const t0 = when || ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    o.connect(g);
-    g.connect(this.master);
-    o.start(t0);
-    o.stop(t0 + dur + 0.02);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
   }
 
-  // Filtered noise burst (hits, whooshes, fire).
-  noise(dur, vol = 0.3, filterFreq = 1200, type = 'lowpass', when = 0) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime + when;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+  function noise(dur, vol, filterFreq, sweepTo, type) {
+    if (!ctx || !master) return;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource();
+    for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
     src.buffer = buf;
-    const f = this.ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = filterFreq;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    src.connect(f);
-    f.connect(g);
-    g.connect(this.master);
-    src.start(t0);
+    const filter = ctx.createBiquadFilter();
+    filter.type = type || 'lowpass';
+    filter.frequency.setValueAtTime(filterFreq, ctx.currentTime);
+    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, ctx.currentTime + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(master);
+    src.start();
   }
 
-  play(name) {
-    if (!this.ctx) return;
-    switch (name) {
-      case 'jab':
-        this.tone(190, 90, 0.07, 'square', 0.22);
-        this.noise(0.05, 0.14, 2400, 'bandpass');
-        break;
-      case 'heavy':
-        this.tone(110, 38, 0.28, 'sine', 0.5);
-        this.noise(0.18, 0.3, 500);
-        break;
-      case 'block':
-        this.tone(880, 840, 0.09, 'triangle', 0.25);
-        this.tone(1318, 1260, 0.07, 'triangle', 0.14);
-        break;
-      case 'jump':
-        this.tone(280, 620, 0.13, 'sine', 0.12);
-        break;
-      case 'dash':
-        this.noise(0.12, 0.12, 3000, 'highpass');
-        break;
-      case 'surgeFire':
-        this.noise(0.5, 0.35, 900);
-        this.tone(220, 90, 0.45, 'sawtooth', 0.16);
-        break;
-      case 'surgeIce':
-        this.tone(1250, 1900, 0.4, 'sine', 0.14);
-        this.tone(1560, 2200, 0.35, 'triangle', 0.1);
-        this.noise(0.3, 0.12, 5000, 'highpass');
-        break;
-      case 'ko':
-        this.tone(70, 30, 0.7, 'sine', 0.6);
-        this.noise(0.5, 0.4, 300);
-        this.tone(98, 49, 0.9, 'sine', 0.3, 0.12);
-        break;
-      case 'bell':
-        this.tone(660, 660, 0.9, 'sine', 0.25);
-        this.tone(990, 990, 0.7, 'sine', 0.15);
-        break;
-      case 'click':
-        this.tone(700, 900, 0.05, 'square', 0.12);
-        break;
-      default:
-        break;
-    }
-  }
-
-  startMusic() {
-    if (!this.ctx || this.musicOn) return;
-    this.musicOn = true;
-    this.musicStep = 0;
-    const tick = () => {
-      if (!this.musicOn) return;
-      const step = this.musicStep++;
-      const note = this.bassLine[step % this.bassLine.length];
-      // Bass on the beat, a soft hat tick between beats.
-      this.toneAt(note, 0.3, 'triangle', 0.5, this.musicGain);
-      this.noiseAt(0.03, 0.05, 6000, 'highpass', this.musicGain, this.beatSeconds / 2);
-      this.musicTimer = setTimeout(tick, this.beatSeconds * 1000);
-    };
-    tick();
-  }
-
-  stopMusic() {
-    this.musicOn = false;
-    if (this.musicTimer) clearTimeout(this.musicTimer);
-    this.musicTimer = null;
-  }
-
-  toneAt(freq, dur, type, vol, dest) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    o.connect(g);
-    g.connect(dest);
-    o.start(t0);
-    o.stop(t0 + dur + 0.02);
-  }
-
-  noiseAt(dur, vol, filterFreq, type, dest, when = 0) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime + when;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    const f = this.ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = filterFreq;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    src.connect(f);
-    f.connect(g);
-    g.connect(dest);
-    src.start(t0);
-  }
+  return {
+    ensure,
+    get muted() {
+      return muted;
+    },
+    toggleMute() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.55;
+      return muted;
+    },
+    click() {
+      tone(660, 520, 0.06, 'square', 0.12);
+    },
+    jab() {
+      tone(230, 90, 0.08, 'square', 0.22);
+      noise(0.06, 0.16, 1800, 500);
+    },
+    heavy() {
+      tone(170, 46, 0.22, 'sine', 0.5);
+      noise(0.16, 0.3, 900, 160);
+    },
+    block() {
+      tone(1250, 1180, 0.09, 'sine', 0.2);
+      tone(1870, 1750, 0.07, 'sine', 0.12);
+    },
+    jump() {
+      noise(0.18, 0.12, 500, 2400, 'bandpass');
+    },
+    land(hard) {
+      noise(hard ? 0.16 : 0.08, hard ? 0.3 : 0.14, 420, 120);
+    },
+    dash() {
+      noise(0.12, 0.14, 900, 2600, 'bandpass');
+    },
+    surgeFire() {
+      noise(0.5, 0.32, 700, 2600);
+      tone(90, 220, 0.4, 'sawtooth', 0.16);
+    },
+    surgeIce() {
+      tone(880, 1760, 0.35, 'sine', 0.16);
+      tone(1320, 2200, 0.3, 'triangle', 0.1);
+      noise(0.4, 0.14, 3200, 7000, 'highpass');
+    },
+    counter() {
+      tone(1560, 1560, 0.1, 'square', 0.18);
+      tone(2090, 2090, 0.14, 'square', 0.14, ctx ? ctx.currentTime + 0.07 : 0);
+    },
+    ko() {
+      tone(120, 30, 0.7, 'sine', 0.6);
+      noise(0.5, 0.4, 500, 90);
+      tone(196, 98, 0.9, 'triangle', 0.2, ctx ? ctx.currentTime + 0.15 : 0);
+    },
+    bell() {
+      tone(880, 880, 0.5, 'sine', 0.25);
+      tone(1318, 1318, 0.4, 'sine', 0.12);
+    },
+    roundStart() {
+      tone(523, 523, 0.12, 'square', 0.16);
+      tone(784, 784, 0.22, 'square', 0.18, ctx ? ctx.currentTime + 0.12 : 0);
+    },
+    setMusic(on) {
+      musicOn = on;
+    },
+    /** Schedule the next bass-and-hat notes; call every animation frame. */
+    update() {
+      if (!ctx || !musicOn || muted) return;
+      // After a hidden tab or a suspended context, jump forward instead
+      // of scheduling a burst of stale notes all at once.
+      if (nextNote < ctx.currentTime - 0.1) nextNote = ctx.currentTime + 0.05;
+      while (nextNote < ctx.currentTime + 0.18) {
+        const freq = BASS[step % BASS.length];
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.5, nextNote);
+        g.gain.exponentialRampToValueAtTime(0.001, nextNote + 0.24);
+        osc.connect(g);
+        g.connect(musicGain);
+        osc.start(nextNote);
+        osc.stop(nextNote + 0.26);
+        if (step % 2 === 1) {
+          const len = Math.floor(ctx.sampleRate * 0.03);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i += 1) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = 6000;
+          const hg = ctx.createGain();
+          hg.gain.value = 0.25;
+          src.connect(hp);
+          hp.connect(hg);
+          hg.connect(musicGain);
+          src.start(nextNote);
+        }
+        nextNote += 0.25;
+        step += 1;
+      }
+    },
+  };
 }

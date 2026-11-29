@@ -1,188 +1,149 @@
-// Input: keyboard for both players, input buffering, double-tap dash and
-// mouse clicks. Everything is read through event.code (layout-proof), and
-// nothing here knows about fighters — it only reports what was pressed, and
-// main.js turns that into per-fighter objects.
+// Keyboard and pointer input for two players on one keyboard, plus the
+// menu keys. Held keys steer; presses are edge-triggered and buffered for
+// a few frames, so a jab tapped a blink before the last swing ends still
+// comes out. Dash is a double-tap of a direction, or Shift.
 
-import { DOUBLE_TAP_FRAMES, INPUT_BUFFER_FRAMES } from './config.js';
+import { INPUT_BUFFER_FRAMES } from './config.js';
 
-// event.code per player. P1 is Ember (left hand), P2 is Frost (right hand).
 const P1_KEYS = {
-  left: 'KeyA',
-  right: 'KeyD',
-  jump: 'KeyW',
-  crouch: 'KeyS',
-  jab: 'KeyF',
-  heavy: 'KeyG',
-  surge: 'KeyH',
-  dash: 'ShiftLeft',
+  left: ['KeyA'], right: ['KeyD'], jump: ['KeyW'], crouch: ['KeyS'],
+  jab: ['KeyF'], heavy: ['KeyG'], surge: ['KeyH'], dash: ['ShiftLeft', 'ShiftRight'],
 };
-
 const P2_KEYS = {
-  left: 'ArrowLeft',
-  right: 'ArrowRight',
-  jump: 'ArrowUp',
-  crouch: 'ArrowDown',
-  jab: 'Comma',
-  heavy: 'Period',
-  surge: 'Slash',
-  dash: 'ShiftRight',
+  left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], crouch: ['ArrowDown'],
+  jab: ['Comma'], heavy: ['Period'], surge: ['Slash'], dash: [],
 };
-
-// Keys the page must never scroll or trigger browser UI for.
-const CAPTURED = new Set([
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space',
-  'Comma', 'Period', 'Slash', 'KeyA', 'KeyD', 'KeyW', 'KeyS',
+const UI_KEYS = {
+  confirm: ['Enter', 'Space'],
+  pause: ['KeyP', 'Escape'],
+  mute: ['KeyM'],
+  modeCpu: ['Digit1'],
+  mode2p: ['Digit2'],
+};
+const GAME_CODES = new Set([
+  ...Object.values(P1_KEYS).flat(), ...Object.values(P2_KEYS).flat(),
+  ...Object.values(UI_KEYS).flat(),
 ]);
 
-export class Input {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.keys = new Set();
-    this.pressed = []; // { code, frame } — consumed once, expires fast
-    this.clicks = []; // { x, y } in logical 1280x720 coordinates
-    this.frame = 0;
-    this.lastTap = new Map(); // code -> frame of last keydown
-    this.dashTap = { p1: 0, p2: 0 }; // -1 | 0 | 1, set on double-tap
-    this.onFirstInteract = null; // called once, to unlock audio
+export function createInput(canvas) {
+  const held = new Set();
+  const queue = [];
+  const clicks = [];
+  let frame = 0;
+  const lastTap = { p1: { dir: 0, frame: -99 }, p2: { dir: 0, frame: -99 } };
 
-    window.addEventListener('keydown', (e) => this.onKeyDown(e));
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
-    canvas.addEventListener('mousedown', (e) => this.onMouse(e));
-    canvas.addEventListener('touchstart', (e) => this.onTouch(e), { passive: false });
+  // One lookup table, built once, instead of scanning the maps per key.
+  const codeMap = new Map();
+  for (const [action, codes] of Object.entries(P1_KEYS)) {
+    for (const code of codes) codeMap.set(code, { player: 0, action });
+  }
+  for (const [action, codes] of Object.entries(P2_KEYS)) {
+    for (const code of codes) codeMap.set(code, { player: 1, action });
+  }
+  for (const [action, codes] of Object.entries(UI_KEYS)) {
+    for (const code of codes) codeMap.set(code, { player: -1, action });
   }
 
-  onKeyDown(e) {
-    if (CAPTURED.has(e.code)) e.preventDefault();
-    if (e.repeat) return;
-    this.keys.add(e.code);
-    this.pressed.push({ code: e.code, frame: this.frame });
-    if (this.onFirstInteract) {
-      const f = this.onFirstInteract;
-      this.onFirstInteract = null;
-      f();
+  function codeOwner(code) {
+    return codeMap.get(code) || null;
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (!GAME_CODES.has(event.code)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    held.add(event.code);
+    const hit = codeOwner(event.code);
+    if (hit) queue.push({ ...hit, frame });
+    // Double-tap dash: same direction twice within 16 frames.
+    if (hit && (hit.action === 'left' || hit.action === 'right')) {
+      const slot = hit.player === 0 ? lastTap.p1 : lastTap.p2;
+      const dir = hit.action === 'left' ? -1 : 1;
+      if (slot.dir === dir && frame - slot.frame <= 16) {
+        queue.push({ player: hit.player, action: 'dash', frame });
+        slot.frame = -99;
+      } else {
+        slot.dir = dir;
+        slot.frame = frame;
+      }
     }
-    // Double-tap a direction = dash that way.
-    const now = this.frame;
-    const last = this.lastTap.get(e.code);
-    if (last !== undefined && now - last <= DOUBLE_TAP_FRAMES) {
-      if (e.code === P1_KEYS.left) this.dashTap.p1 = -1;
-      else if (e.code === P1_KEYS.right) this.dashTap.p1 = 1;
-      else if (e.code === P2_KEYS.left) this.dashTap.p2 = -1;
-      else if (e.code === P2_KEYS.right) this.dashTap.p2 = 1;
-      this.lastTap.delete(e.code);
-    } else {
-      this.lastTap.set(e.code, now);
+  });
+  window.addEventListener('keyup', (event) => {
+    held.delete(event.code);
+  });
+  window.addEventListener('blur', () => {
+    held.clear();
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    const rect = canvas.getBoundingClientRect();
+    clicks.push({
+      x: ((event.clientX - rect.left) / rect.width) * 1280,
+      y: ((event.clientY - rect.top) / rect.height) * 720,
+    });
+  });
+
+  function heldAny(codes) {
+    return codes.some((c) => held.has(c));
+  }
+
+  function takePress(player, action) {
+    for (let i = queue.length - 1; i >= 0; i -= 1) {
+      const q = queue[i];
+      if (q.player === player && q.action === action && frame - q.frame <= INPUT_BUFFER_FRAMES) {
+        queue.splice(i, 1);
+        return true;
+      }
     }
+    return false;
   }
 
-  onMouse(e) {
-    const p = this.toLogical(e.clientX, e.clientY);
-    this.clicks.push(p);
-    if (this.onFirstInteract) {
-      const f = this.onFirstInteract;
-      this.onFirstInteract = null;
-      f();
+  function takeUi(action) {
+    for (let i = queue.length - 1; i >= 0; i -= 1) {
+      const q = queue[i];
+      if (q.player === -1 && q.action === action) {
+        queue.splice(i, 1);
+        return true;
+      }
     }
+    return false;
   }
 
-  onTouch(e) {
-    e.preventDefault();
-    const t = e.changedTouches[0];
-    const p = this.toLogical(t.clientX, t.clientY);
-    this.clicks.push(p);
-    if (this.onFirstInteract) {
-      const f = this.onFirstInteract;
-      this.onFirstInteract = null;
-      f();
-    }
-  }
-
-  toLogical(clientX, clientY) {
-    const r = this.canvas.getBoundingClientRect();
-    return {
-      x: ((clientX - r.left) / r.width) * 1280,
-      y: ((clientY - r.top) / r.height) * 720,
-    };
-  }
-
-  beginFrame(frame) {
-    this.frame = frame;
-    // Expire stale buffered presses.
-    this.pressed = this.pressed.filter((p) => frame - p.frame <= INPUT_BUFFER_FRAMES);
-  }
-
-  // Was `code` pressed within the buffer window? Consumes it.
-  consumePressed(code) {
-    const i = this.pressed.findIndex((p) => p.code === code);
-    if (i === -1) return false;
-    this.pressed.splice(i, 1);
-    return true;
-  }
-
-  held(code) {
-    return this.keys.has(code);
-  }
-
-  // One fighter's input for this frame. `player` is 0 (P1) or 1 (P2).
-  // move is screen-space: -1 left, 0 still, 1 right. attack is the buffered
-  // strike ('jab' | 'heavy' | 'surge') or null. dash is -1 | 0 | 1.
-  fighterInput(player) {
-    const k = player === 0 ? P1_KEYS : P2_KEYS;
-    let move = 0;
-    if (this.held(k.left)) move -= 1;
-    if (this.held(k.right)) move += 1;
-    let attack = null;
-    if (this.consumePressed(k.jab)) attack = 'jab';
-    else if (this.consumePressed(k.heavy)) attack = 'heavy';
-    else if (this.consumePressed(k.surge)) attack = 'surge';
-    let dash = 0;
-    const tap = player === 0 ? this.dashTap.p1 : this.dashTap.p2;
-    if (tap !== 0) {
-      dash = tap;
-      if (player === 0) this.dashTap.p1 = 0;
-      else this.dashTap.p2 = 0;
-    } else if (this.consumePressed(k.dash)) {
-      dash = move !== 0 ? move : 0;
-      // Shift with no direction dashes toward the opponent; main.js fills
-      // that in from facing, so report it as a forward dash request.
-      if (dash === 0) dash = 999;
-    }
-    return {
+  function playerInput(player) {
+    const keys = player === 0 ? P1_KEYS : P2_KEYS;
+    const move = (heldAny(keys.right) ? 1 : 0) - (heldAny(keys.left) ? 1 : 0);
+    const crouch = heldAny(keys.crouch);
+    const jab = takePress(player, 'jab');
+    const out = {
       move,
-      jump: this.consumePressed(k.jump),
-      crouch: this.held(k.crouch),
-      attack,
-      dash,
+      jump: takePress(player, 'jump'),
+      crouch,
+      jab,
+      heavy: takePress(player, 'heavy'),
+      low: false,
+      surge: takePress(player, 'surge'),
+      dash: takePress(player, 'dash'),
     };
-  }
-
-  // Drain all clicks queued since the last call.
-  takeClicks() {
-    const out = this.clicks;
-    this.clicks = [];
+    // Crouch + jab is the low kick; a standing jab stays a jab.
+    if (jab && crouch) {
+      out.jab = false;
+      out.low = true;
+    }
     return out;
   }
 
-  // Drop every buffered press and click: call on a screen change so a
-  // button mashed on the title screen cannot fire a jab on frame one of
-  // the fight.
-  clear() {
-    this.pressed = [];
-    this.clicks = [];
-    this.dashTap = { p1: 0, p2: 0 };
-  }
-
-  // Global keys main.js polls every frame.
-  get pausePressed() {
-    return this.consumePressed('KeyP') || this.consumePressed('Escape');
-  }
-
-  get confirmPressed() {
-    return this.consumePressed('Enter') || this.consumePressed('Space');
-  }
-
-  get mutePressed() {
-    return this.consumePressed('KeyM');
-  }
+  return {
+    /** Advance the frame clock; call once per fixed step. */
+    tick() {
+      frame += 1;
+      while (queue.length > 0 && frame - queue[0].frame > INPUT_BUFFER_FRAMES + 4) queue.shift();
+    },
+    snapshot() {
+      return [playerInput(0), playerInput(1)];
+    },
+    takeUi,
+    /** Pointer clicks since the last call, in logical 1280x720 coordinates. */
+    takeClicks() {
+      return clicks.splice(0, clicks.length);
+    },
+  };
 }

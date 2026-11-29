@@ -1,164 +1,86 @@
-// Move tables: one entry per attack, per fighter. Every number a judge can
-// feel — startup, active, recovery, reach, damage, knockback, hit-stop —
-// lives here and nowhere else, so the two fighters really do play
-// differently: Ember chains quick light hits, Frost swings slow and far.
+// The move table: every attack both fighters own, with the numbers that
+// make the match-up readable — startup, active and recovery frames, reach
+// in pixels measured from the fighter's front edge, damage, knockback and
+// hit-stop. Air moves and Surge live here too, so the outline shows the
+// whole kit at a glance. Low swings hug the ground and must be blocked
+// crouching; everything else is blocked standing or crouching.
 //
-// Times are in frames at 60 fps. Reach is pixels from the attacker's front
-// edge. Height is 'mid' (blocked standing) or 'low' (blocked crouching only).
+// height: 'mid' is blocked standing or crouching; 'low' only crouching.
+// kind: 'strike' is a melee swing, 'surge' spawns a projectile.
+
+export const SURGE_PROJECTILE = {
+  ember: { kind: 'fireball', speed: 760, width: 92, height: 64, yOff: -215 },
+  frost: { kind: 'icewave', speed: 540, width: 110, height: 88, yOff: -60 },
+};
 
 export const MOVES = {
   ember: {
     jab: {
-      key: 'jab',
-      name: 'Ember Jab',
-      damage: 5,
-      reach: 82,
-      startup: 4,
-      active: 3,
-      recovery: 7,
-      knockback: 2.5,
-      hitstop: 3,
-      height: 'mid',
-      sfx: 'jab',
-      chainInto: 'jab',
-      meterOnHit: 12,
+      id: 'jab', label: 'Ember Jab', kind: 'strike', height: 'mid',
+      damage: 5, reach: 135, startup: 4, active: 3, recovery: 8,
+      knock: 95, hitstop: 3, meterGain: 8,
     },
     heavy: {
-      key: 'heavy',
-      name: 'Dawn Slash',
-      damage: 12,
-      reach: 122,
-      startup: 14,
-      active: 4,
-      recovery: 18,
-      knockback: 8,
-      hitstop: 5,
-      height: 'mid',
-      sfx: 'heavy',
-      chainInto: null,
-      meterOnHit: 16,
+      id: 'heavy', label: 'Dawn Cleave', kind: 'strike', height: 'mid',
+      damage: 13, reach: 200, startup: 14, active: 4, recovery: 18,
+      knock: 290, hitstop: 6, meterGain: 20,
     },
     low: {
-      key: 'low',
-      name: 'Ember Sweep',
-      damage: 8,
-      reach: 96,
-      startup: 8,
-      active: 3,
-      recovery: 12,
-      knockback: 5,
-      hitstop: 3,
-      height: 'low',
-      sfx: 'jab',
-      chainInto: null,
-      meterOnHit: 12,
+      id: 'low', label: 'Low Sweep', kind: 'strike', height: 'low',
+      damage: 8, reach: 155, startup: 7, active: 3, recovery: 12,
+      knock: 170, hitstop: 4, meterGain: 12,
+    },
+    airJab: {
+      id: 'airJab', label: 'Sky Jab', kind: 'strike', height: 'mid', air: true,
+      damage: 6, reach: 135, startup: 3, active: 6, recovery: 6,
+      knock: 85, hitstop: 3, meterGain: 8,
+    },
+    airHeavy: {
+      id: 'airHeavy', label: 'Falling Cleave', kind: 'strike', height: 'mid', air: true,
+      damage: 14, reach: 185, startup: 8, active: 8, recovery: 10,
+      knock: 330, hitstop: 6, meterGain: 18,
     },
     surge: {
-      key: 'surge',
-      name: 'Fireball',
-      damage: 14,
-      reach: 0,
-      startup: 10,
-      active: 2,
-      recovery: 16,
-      knockback: 6,
-      hitstop: 4,
-      height: 'mid',
-      sfx: 'surgeFire',
-      chainInto: null,
-      meterOnHit: 0,
-      projectile: 'fireball',
+      id: 'surge', label: 'Fireball Surge', kind: 'surge', height: 'mid',
+      damage: 16, reach: 0, startup: 12, active: 1, recovery: 20,
+      knock: 220, hitstop: 5, meterGain: 0,
     },
   },
   frost: {
     jab: {
-      key: 'jab',
-      name: 'Frost Jab',
-      damage: 7,
-      reach: 96,
-      startup: 6,
-      active: 3,
-      recovery: 9,
-      knockback: 3,
-      hitstop: 3,
-      height: 'mid',
-      sfx: 'jab',
-      chainInto: 'jab',
-      meterOnHit: 12,
+      id: 'jab', label: 'Frost Jab', kind: 'strike', height: 'mid',
+      damage: 7, reach: 150, startup: 6, active: 3, recovery: 10,
+      knock: 115, hitstop: 3, meterGain: 9,
     },
     heavy: {
-      key: 'heavy',
-      name: 'Glacier Slam',
-      damage: 18,
-      reach: 148,
-      startup: 18,
-      active: 4,
-      recovery: 22,
-      knockback: 11,
-      hitstop: 5,
-      height: 'mid',
-      sfx: 'heavy',
-      chainInto: null,
-      meterOnHit: 16,
+      id: 'heavy', label: 'Glacier Slam', kind: 'strike', height: 'mid',
+      damage: 16, reach: 225, startup: 18, active: 4, recovery: 22,
+      knock: 350, hitstop: 6, meterGain: 22,
     },
     low: {
-      key: 'low',
-      name: 'Frost Stomp',
-      damage: 11,
-      reach: 112,
-      startup: 10,
-      active: 3,
-      recovery: 14,
-      knockback: 6,
-      hitstop: 3,
-      height: 'low',
-      sfx: 'jab',
-      chainInto: null,
-      meterOnHit: 12,
+      id: 'low', label: 'Ice Trip', kind: 'strike', height: 'low',
+      damage: 10, reach: 165, startup: 9, active: 3, recovery: 14,
+      knock: 190, hitstop: 4, meterGain: 13,
+    },
+    airJab: {
+      id: 'airJab', label: 'Sky Maul', kind: 'strike', height: 'mid', air: true,
+      damage: 8, reach: 150, startup: 4, active: 6, recovery: 6,
+      knock: 105, hitstop: 3, meterGain: 9,
+    },
+    airHeavy: {
+      id: 'airHeavy', label: 'Avalanche Drop', kind: 'strike', height: 'mid', air: true,
+      damage: 17, reach: 200, startup: 10, active: 8, recovery: 10,
+      knock: 380, hitstop: 6, meterGain: 20,
     },
     surge: {
-      key: 'surge',
-      name: 'Ice Wave',
-      damage: 20,
-      reach: 0,
-      startup: 26,
-      active: 2,
-      recovery: 20,
-      knockback: 9,
-      hitstop: 5,
-      height: 'low',
-      sfx: 'surgeIce',
-      chainInto: null,
-      meterOnHit: 0,
-      projectile: 'icewave',
+      id: 'surge', label: 'Ice Wave Surge', kind: 'surge', height: 'mid',
+      damage: 18, reach: 0, startup: 16, active: 1, recovery: 24,
+      knock: 260, hitstop: 5, meterGain: 0,
     },
   },
 };
 
-// The two Surge projectiles: speed in px/frame, size, and how long they
-// live if they never hit anything.
-export const PROJECTILES = {
-  fireball: {
-    speed: 9,
-    radius: 20,
-    life: 110,
-    yOffset: 0.62, // fraction of the thrower's height above the ground
-  },
-  icewave: {
-    speed: 6.5,
-    radius: 26,
-    life: 150,
-    yOffset: 0.12,
-  },
-};
-
-// How many frames of block-stun a blocked hit causes, by the move's weight.
-export function blockstunFor(move) {
-  return move.key === 'heavy' ? 14 : move.key === 'surge' ? 16 : 9;
-}
-
-// How many frames the attacker is frozen in hit-stop handled by world;
-// heavy hits also shake the screen, handled in render from move.hitstop.
-export function isHeavy(move) {
-  return move.key === 'heavy' || move.key === 'surge';
+/** Look a move up by fighter id and move id. */
+export function moveOf(fighterId, moveId) {
+  return MOVES[fighterId][moveId];
 }
