@@ -17,14 +17,14 @@ function feedEvents(fx, world, events) {
   for (const ev of events) {
     const attacker = world.fighters.find((f) => f.def.id === ev.attacker);
     if (ev.kind === 'hit') {
-      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.45 : 1.1, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
+      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.3 : 1.1, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
       fx.addFloat(ev.x, ev.y - 78, `-${ev.damage}`, '#ffd28a', ev.counter ? 56 : 46);
-      if (ev.counter) fx.addFloat(ev.x, ev.y - 140, 'COUNTER!', '#ffe94a', 42);
+      if (ev.counter) fx.addFloat(ev.x, ev.y - 200, 'COUNTER!', '#ffe94a', 42);
       if (ev.heavy && attacker) {
         fx.spawnTrail(
           attacker.x + attacker.facing * 30, attacker.y - attacker.def.height * 0.5,
           attacker.x + attacker.facing * (attacker.def.halfWidth + 110), attacker.y - attacker.def.height * 0.42,
-          attacker.def.glow, 13,
+          attacker.def.glow, 18,
         );
       }
     } else if (ev.kind === 'block') {
@@ -61,13 +61,15 @@ export function stageShot(name, world, fx, stepWorld) {
   if (name === 'fight') {
     // Close range, round 1, three seconds in: Ember's heavy is about to
     // land on Frost, who already ate two jabs (combo 2, 62 HP left).
-    // The pair stands a little apart so the spark never swallows Ember.
+    // The pair stands a little apart so the spark never swallows Ember,
+    // and Frost winds up a heavy of his own: Ember's blow lands first,
+    // mid-startup, so the frozen frame is a COUNTER! heavy.
     world.phase = 'fight';
     world.phaseT = 0;
     world.timerFrames = 57 * 60;
     world.round = 1;
-    ember.x = 540;
-    frost.x = 720;
+    ember.x = 510;
+    frost.x = 760;
     ember.hp = 100;
     frost.hp = 62;
     ember.combo = 2;
@@ -77,7 +79,9 @@ export function stageShot(name, world, fx, stepWorld) {
     drive(60, (frame) => {
       const p1 = neutral();
       if (frame === 0) p1.heavy = true;
-      return [p1, neutral()];
+      const p2 = neutral();
+      if (frame === 0) p2.heavy = true;
+      return [p1, p2];
     }, (_frame, evs) => evs.some((e) => e.kind === 'hit' && e.move === 'heavy'));
     return { screen: 'fight', time: 3.0 };
   }
@@ -92,7 +96,9 @@ export function stageShot(name, world, fx, stepWorld) {
     world.round = 1;
     ember.x = 520;
     frost.x = 860;
-    ember.hp = 100;
+    // Ember is deep in Rage (20 HP): aura, RAGE tag and edge pulse all
+    // show while he throws the Surge, so the shot proves the system.
+    ember.hp = 20;
     frost.hp = 88;
     ember.meter = 100;
     frost.meter = 22;
@@ -104,7 +110,7 @@ export function stageShot(name, world, fx, stepWorld) {
       return [p1, p2];
     }, () => {
       const pr = world.projectiles[0];
-      return !!pr && pr.x + pr.w / 2 >= frost.x - frost.def.halfWidth - 24;
+      return !!pr && pr.x + pr.w / 2 >= frost.x - frost.def.halfWidth - 70;
     });
     const burstX = frost.x - frost.def.halfWidth - 6;
     const burstY = FIELD.groundY - 190;
@@ -137,8 +143,8 @@ export function stageShot(name, world, fx, stepWorld) {
     worldForceMatchEnd(world, 'ember');
     ember.x = 430;
     // A fallen body stretches about 500 px to the right of its origin,
-    // so Frost parks at 760: head just inside the right edge.
-    frost.x = 760;
+    // so Frost parks at 720: head well inside the right edge.
+    frost.x = 720;
     fx.spawnHit(frost.x + 250, FIELD.groundY - 100, 1.4, '#ff5a2a', false, true);
     fx.spawnDust(frost.x + 150, FIELD.groundY, 14);
     return { screen: 'matchEnd', time: 4.0 };

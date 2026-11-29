@@ -27,11 +27,11 @@ function limb(ctx, x1, y1, x2, y2, w, color) {
   ctx.stroke();
 }
 
-function text(ctx, str, x, y, size, color, weight, align) {
+function text(ctx, str, x, y, size, color, weight, align, ol) {
   ctx.font = `${weight || 800} ${size}px ${FONT}`;
   ctx.textAlign = align || 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = Math.max(3, size / 6);
+  ctx.lineWidth = ol === undefined ? Math.max(3, size / 6) : ol;
   ctx.strokeStyle = '#160a18';
   ctx.strokeText(str, x, y);
   ctx.fillStyle = color;
@@ -46,7 +46,7 @@ export function createRenderer(canvas) {
     createFighter(FIGHTERS.frost, -1),
   ];
   titlePair[0].x = 130;
-  titlePair[1].x = 1190;
+  titlePair[1].x = 1220;
   let buttons = [];
 
   function drawStage(time) {
@@ -78,6 +78,33 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(sunX, sunY, 96, 0, Math.PI * 2);
     ctx.fill();
+
+    // Slow clouds and distant birds fill the upper sky, so the top half
+    // of a fight frame is never just empty gradient.
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 214, 190, 0.10)';
+    for (let i = 0; i < 3; i += 1) {
+      const cx = ((i * 430 + 180 + time * 7) % 1420) - 70;
+      const cy = 150 + i * 42;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 86, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 52, cy + 6, 62, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 56, cy + 7, 54, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(46, 18, 46, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i += 1) {
+      const bx = ((i * 380 + 420 + time * 11) % 1360) - 40;
+      const by = 168 + i * 34 + Math.sin(time * 1.4 + i * 2) * 5;
+      ctx.beginPath();
+      ctx.moveTo(bx - 9, by - 5);
+      ctx.lineTo(bx, by);
+      ctx.lineTo(bx + 9, by - 5);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Far and near mountain ridges, dark so the fighters pop.
     ctx.fillStyle = PALETTE.mountainFar;
@@ -471,17 +498,17 @@ export function createRenderer(canvas) {
       handX = 40;
       handY = sy + 10;
     } else if (st === 'block') {
-      angle = -Math.PI / 2 + 0.12;
-      handX = 52;
+      angle = -1.15;
+      handX = 56;
       handY = sy + 6;
     } else if (st === 'hit') {
-      angle = 1.7;
-      handX = -6;
-      handY = sy + 6;
+      angle = 2.35;
+      handX = -14;
+      handY = sy + 2;
     } else if (st === 'win') {
-      angle = -1.9;
+      angle = -2.25;
       handX = 30;
-      handY = sy - 34;
+      handY = sy - 14;
     } else if (st === 'attack') {
       const move = f.attackId;
       const spec = move ? moveOf(f.def.id, move) : null;
@@ -517,21 +544,21 @@ export function createRenderer(canvas) {
     ctx.rotate(angle);
     if (d.id === 'ember') {
       ctx.fillStyle = '#5a3a22';
-      ctx.fillRect(-8, -5, 30, 10);
+      ctx.fillRect(-8, -7, 30, 14);
       const blade = ctx.createLinearGradient(22, 0, 168, 0);
       blade.addColorStop(0, '#e8eef4');
       blade.addColorStop(1, '#9fb2c4');
       ctx.fillStyle = blade;
       ctx.beginPath();
-      ctx.moveTo(22, -5);
-      ctx.lineTo(158, -2.5);
+      ctx.moveTo(22, -7);
+      ctx.lineTo(158, -3.5);
       ctx.lineTo(170, 0);
-      ctx.lineTo(158, 2.5);
-      ctx.lineTo(22, 5);
+      ctx.lineTo(158, 3.5);
+      ctx.lineTo(22, 7);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 210, 138, 0.9)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(22, 0);
       ctx.lineTo(168, 0);
@@ -574,11 +601,15 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 58 * pulse, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#fff6c8';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 20 * pulse, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#ff5a1e';
       for (let i = 1; i <= 4; i += 1) {
         ctx.globalAlpha = 0.5 - i * 0.1;
         ctx.beginPath();
-        ctx.arc(p.x - p.vx * 0.02 * i, p.y + Math.sin(time * 10 + i) * 4, 16 - i * 3, 0, Math.PI * 2);
+        ctx.arc(p.x - p.vx * 0.02 * i, p.y + Math.sin(time * 10 + i) * 4, 20 - i * 3, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -765,14 +796,14 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = cpuSel ? '#fff3df' : '#8a6f7f';
     ctx.lineWidth = 3;
     ctx.stroke();
-    text(ctx, 'VS CPU', 530, modeY + 27, 26, cpuSel ? '#241031' : '#fff3df', 900);
+    text(ctx, 'VS CPU', 530, modeY + 27, 26, cpuSel ? '#241031' : '#fff3df', 900, 'center', 2);
     ctx.fillStyle = !cpuSel ? '#ffcf3d' : '#241031';
     rr(ctx, 660, modeY, 180, 52, 12);
     ctx.fill();
     ctx.strokeStyle = !cpuSel ? '#fff3df' : '#8a6f7f';
     ctx.lineWidth = 3;
     ctx.stroke();
-    text(ctx, '2P LOCAL', 750, modeY + 27, 26, !cpuSel ? '#241031' : '#fff3df', 900);
+    text(ctx, '2P LOCAL', 750, modeY + 27, 26, !cpuSel ? '#241031' : '#fff3df', 900, 'center', 2);
     buttons.push({ id: 'cpu', x: 440, y: modeY, w: 180, h: 52 });
     buttons.push({ id: '2p', x: 660, y: modeY, w: 180, h: 52 });
 
@@ -813,9 +844,12 @@ export function createRenderer(canvas) {
     const loser = world.fighters.find((f) => f.def.id !== world.winnerId);
     if (!winner) return;
     text(ctx, 'MATCH END', 640, 92, 22, '#c9a98f', 800);
-    text(ctx, `${winner.def.name} WINS`, 640, 210, 108, winner.def.id === 'ember' ? '#ffb03a' : '#7fd4ff', 900);
-    text(ctx, `Rounds ${winner.wins} — ${loser.wins}`, 640, 292, 36, '#fff3df', 800);
-    text(ctx, 'Press Enter to fight again', 640, 336, 24, '#fff3df', 700);
+    text(ctx, `${winner.def.name} WINS`, 640, 204, 100, winner.def.id === 'ember' ? '#ffb03a' : '#7fd4ff', 900);
+    ctx.fillStyle = 'rgba(22, 10, 24, 0.6)';
+    rr(ctx, 500, 274, 280, 52, 12);
+    ctx.fill();
+    text(ctx, `Rounds ${winner.wins} — ${loser.wins}`, 640, 300, 36, '#fff3df', 800);
+    text(ctx, 'Press Enter to fight again', 640, 342, 24, '#fff3df', 700);
     ctx.fillStyle = '#ff5a1e';
     rr(ctx, 490, 380, 300, 56, 14);
     ctx.fill();
