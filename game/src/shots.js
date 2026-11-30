@@ -104,9 +104,15 @@ function stageFight(w) {
 }
 
 function stageTitle(w) {
-  w.phase = 'title';
+  // The title shot now shows the character select screen: all four
+  // fighters, P1's pick tagged, cursor hovering Gale.
+  w.phase = 'select';
   w.frame = 240;
   w.mode = 'cpu';
+  w.selP1 = 'ember';
+  w.selP2 = null;
+  w.selPicking = 1;
+  w.selCursor = 2;
   const [f1, f2] = w.fighters;
   f1.x = 170;
   f1.y = CFG.GROUND;

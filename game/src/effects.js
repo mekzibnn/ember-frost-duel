@@ -5,6 +5,28 @@
 
 import { CFG } from './config.js';
 
+// Effect colors per fighter id — every burst, spark and flash keys
+// off the attacker, so new fighters read in their own element.
+const FX_COLORS = {
+  ember: {
+    burst: ['#fff3b0', '#ffb347', '#ff5a3c', '#ff2a1e'],
+    debris: '#ff7a2a', spark: '#ffd94d', flash: '#ffb347',
+  },
+  frost: {
+    burst: ['#e8f4ff', '#aee6ff', '#5fb8f2', '#1d6fb8'],
+    debris: '#7fd4ff', spark: '#bfe9ff', flash: '#8ef2ff',
+  },
+  gale: {
+    burst: ['#eafff5', '#7ff2c8', '#2fd4a8', '#0e8f6b'],
+    debris: '#2fd4a8', spark: '#c8ffe9', flash: '#7ff2c8',
+  },
+  boulder: {
+    burst: ['#fff3d0', '#e8b23a', '#c98a3a', '#6b4a2f'],
+    debris: '#c98a3a', spark: '#ffe9a8', flash: '#e8b23a',
+  },
+};
+const fxCols = (kind) => FX_COLORS[kind] || FX_COLORS.frost;
+
 export class Effects {
   constructor(rng) {
     this.rng = rng;
@@ -57,9 +79,7 @@ export class Effects {
 
   hitBurst(x, y, kind, heavy, counter) {
     const n = heavy ? 26 : 14;
-    const cols = kind === 'ember'
-      ? ['#fff3b0', '#ffb347', '#ff5a3c', '#ff2a1e']
-      : ['#e8f4ff', '#aee6ff', '#5fb8f2', '#1d6fb8'];
+    const cols = fxCols(kind).burst;
     for (let i = 0; i < n; i += 1) {
       const a = this.rng.range(0, Math.PI * 2);
       const sp = this.rng.range(2, heavy ? 9 : 6);
@@ -84,7 +104,7 @@ export class Effects {
         vy: Math.sin(a) * sp,
         life: this.rng.int(20, 38),
         size: this.rng.range(4, 8),
-        color: kind === 'ember' ? '#ff7a2a' : '#7fd4ff',
+        color: fxCols(kind).debris,
         shape: 'debris',
         grav: 0.35,
         rot: this.rng.range(0, 6.28),
@@ -105,7 +125,7 @@ export class Effects {
         vy: Math.sin(a) * sp,
         life: this.rng.int(10, 20),
         size: this.rng.range(2, 5),
-        color: kind === 'ember' ? '#ffd94d' : '#bfe9ff',
+        color: fxCols(kind).spark,
         shape: 'spark',
         grav: 0.05,
       });
@@ -113,9 +133,7 @@ export class Effects {
   }
 
   burst(x, y, kind) {
-    const cols = kind === 'ember'
-      ? ['#fff3b0', '#ffb347', '#ff5a3c']
-      : ['#e8f4ff', '#aee6ff', '#5fb8f2'];
+    const cols = fxCols(kind).burst;
     for (let i = 0; i < 22; i += 1) {
       const a = this.rng.range(0, Math.PI * 2);
       const sp = this.rng.range(2, 8);
@@ -151,7 +169,7 @@ export class Effects {
         vy: Math.sin(a) * this.rng.range(1, 4),
         life: this.rng.int(12, 24),
         size: this.rng.range(3, 7),
-        color: f.id === 'ember' ? '#ffb347' : '#8ef2ff',
+        color: fxCols(f.id).flash,
         shape: 'spark',
         grav: -0.05,
       });

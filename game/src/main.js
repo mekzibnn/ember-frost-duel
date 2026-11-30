@@ -3,13 +3,13 @@
 // the world is staged once, rendered frozen, and window.__shotReady
 // is set so a headless browser knows when to capture.
 
-import { CFG } from './config.js';
+import { CFG, ROSTER } from './config.js';
 import { RNG } from './random.js';
 import { Effects } from './effects.js';
 import { World } from './world.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
-import { drawWorld, TITLE_BTNS, END_BTNS } from './render.js';
+import { drawWorld, TITLE_BTNS, END_BTNS, SELECT_CARDS } from './render.js';
 import { makeShotWorld } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -25,6 +25,7 @@ const audio = new AudioEngine();
 
 let world;
 let shotMode = false;
+let prevSelKeys = new Set(); // edge detection for the select screen
 
 if (shotName) {
   shotMode = true;
@@ -54,7 +55,8 @@ function step() {
   }
   // A click during the fight is not a menu click; drop it so it
   // cannot fire a button on the next title/end screen.
-  if (world.phase !== 'title' && world.phase !== 'matchEnd') input.consumeClick();
+  // The select screen consumes its own clicks, so it is excepted.
+  if (world.phase !== 'title' && world.phase !== 'matchEnd' && world.phase !== 'select') input.consumeClick();
   if (world.paused) return;
 
   if (world.phase === 'title') {
@@ -66,19 +68,56 @@ function step() {
       else if (input.inRect(click.x, click.y, TITLE_BTNS.training)) world.mode = 'training';
       else if (input.inRect(click.x, click.y, TITLE_BTNS.local)) world.mode = '2p';
       else if (input.inRect(click.x, click.y, TITLE_BTNS.start)) {
-        audio.startMusic();
-        world.startMatch(world.mode);
+        world.startSelect();
       }
     }
     if (input.enterPressed) {
       input.enterPressed = false;
       audio.ensure();
-      audio.startMusic();
-      world.startMatch(world.mode);
+      world.startSelect();
     }
     if (input.keys.has('Digit1')) world.mode = 'cpu';
     if (input.keys.has('Digit2')) world.mode = '2p';
     if (input.keys.has('Digit3')) world.mode = 'training';
+  } else if (world.phase === 'select') {
+    const click = input.consumeClick();
+    if (click) {
+      audio.ensure();
+      audio.click();
+      for (let i = 0; i < SELECT_CARDS.length; i += 1) {
+        if (input.inRect(click.x, click.y, SELECT_CARDS[i])) {
+          world.selCursor = i;
+          world.confirmPick(ROSTER[i]);
+          break;
+        }
+      }
+    }
+    // keyboard: Digit1–4 picks directly, arrows / A-D move the cursor.
+    // Edge-triggered (a held key moves the cursor once, not every frame).
+    const held = input.keys;
+    const edge = (code) => held.has(code) && !prevSelKeys.has(code);
+    for (let i = 0; i < ROSTER.length; i += 1) {
+      if (edge(`Digit${i + 1}`)) {
+        world.selCursor = i;
+        world.confirmPick(ROSTER[i]);
+      }
+    }
+    if (edge('ArrowLeft') || edge('KeyA')) {
+      world.selCursor = (world.selCursor + ROSTER.length - 1) % ROSTER.length;
+    }
+    if (edge('ArrowRight') || edge('KeyD')) {
+      world.selCursor = (world.selCursor + 1) % ROSTER.length;
+    }
+    if (input.enterPressed) {
+      input.enterPressed = false;
+      audio.ensure();
+      world.confirmPick(ROSTER[world.selCursor]);
+    }
+    // back to title (Esc / P)
+    if (edge('Escape') || edge('KeyP')) {
+      world.phase = 'title';
+      world.phaseT = 0;
+    }
   } else if (world.phase === 'matchEnd') {
     const click = input.consumeClick();
     if (click && input.inRect(click.x, click.y, END_BTNS.again)) {
@@ -94,6 +133,7 @@ function step() {
   const p1 = input.poll(0);
   const p2 = input.poll(1);
   world.step(p1, p2);
+  prevSelKeys = new Set(input.keys);
   audio.update();
 }
 

@@ -44,6 +44,13 @@ export const CFG = {
     steelEdge: '#fff3c4',
     boot: ['#4a1a12', '#7a2a18'],
     eye: '#ffdf6b',
+    bar: ['#ff2a1e', '#ffb347'],
+    meter: ['#ff7a2a', '#ffd94d'],
+    swing: ['#fff3c4', '#ff7a2a'],
+    nameColor: '#ffb347',
+    weapon: 'Katana',
+    tagline: 'Crimson swordsman — balanced',
+    stats: { spd: 4, pwr: 3, rng: 3 },
   },
   FROST: {
     id: 'frost',
@@ -61,6 +68,66 @@ export const CFG = {
     hammerRune: '#8ef2ff',
     ice: ['#1d6fb8', '#5fb8f2', '#c8f1ff'],
     boot: ['#10233a', '#1e4066'],
+    bar: ['#1d6fb8', '#8ef2ff'],
+    meter: ['#5fb8f2', '#c8f1ff'],
+    swing: ['#c8f1ff', '#5fb8f2'],
+    nameColor: '#8ef2ff',
+    weapon: 'War Hammer',
+    tagline: 'Ice-hammer giant — heavy',
+    stats: { spd: 2, pwr: 5, rng: 4 },
+  },
+  // Gale — storm scythe, the fastest fighter. Slim teal cloak, gold
+  // sash, flowing scarf, chain-scythe with a crescent blade.
+  GALE: {
+    id: 'gale',
+    name: 'GALE',
+    height: 310,
+    width: 84,
+    speed: 6.2,
+    robe: ['#0b3d33', '#14806b', '#2fd4a8', '#c8ffe9'],
+    robeInner: ['#0d5a49', '#1f9d7d', '#7ff2c8'],
+    sash: '#ffd94d',
+    skin: ['#c98d5a', '#e8b078', '#ffe0b0'],
+    hair: '#0d2b26',
+    headband: '#2fd4a8',
+    bandTail: '#7ff2c8',
+    steel: ['#3a4a3a', '#9fb89a', '#eaffea'],
+    steelEdge: '#d8ffe9',
+    boot: ['#0d2b26', '#1a4d3d'],
+    eye: '#7ff2c8',
+    bar: ['#0e8f6b', '#7ff2c8'],
+    meter: ['#2fd4a8', '#c8ffe9'],
+    swing: ['#d8ffe9', '#2fd4a8'],
+    nameColor: '#7ff2c8',
+    weapon: 'Chain Scythe',
+    tagline: 'Storm scythe — fastest',
+    stats: { spd: 5, pwr: 2, rng: 4 },
+  },
+  // Boulder — living mountain, the heaviest fighter. Stone-plate
+  // armor, moss trim, horned helm, spiked stone mace.
+  BOULDER: {
+    id: 'boulder',
+    name: 'BOULDER',
+    height: 330,
+    width: 150,
+    speed: 3.2,
+    armor: ['#241608', '#4a3220', '#8a6a44', '#e8c98a'],
+    armorTrim: '#ffd94d',
+    moss: ['#4d7a3a', '#7ab35a'],
+    skin: ['#8a6a4a', '#b08a5e', '#d8b078'],
+    helm: ['#241608', '#4a3220', '#8a6a44'],
+    eye: '#ffd94d',
+    mace: ['#2a2018', '#6b5a44', '#c8b08a'],
+    maceRune: '#ffb347',
+    rock: ['#6b4a2f', '#a87c4a', '#e8c98a'],
+    boot: ['#241608', '#3a2a1a'],
+    bar: ['#8a5a2a', '#e8b23a'],
+    meter: ['#c98a3a', '#ffe9a8'],
+    swing: ['#ffe9a8', '#c98a3a'],
+    nameColor: '#e8b23a',
+    weapon: 'Stone Mace',
+    tagline: 'Living mountain — hardest hits',
+    stats: { spd: 1, pwr: 5, rng: 3 },
   },
 
   STAGE: {
@@ -83,4 +150,14 @@ export const CFG = {
     grass: '#4d7a3a',
     rock: '#5a5560',
   },
+};
+
+// Roster order on the select screen + lookup by fighter id. Every
+// system (moves, surge, art, effects, HUD) keys off the id.
+export const ROSTER = ['ember', 'frost', 'gale', 'boulder'];
+export const FIGHTER_DEFS = {
+  ember: CFG.EMBER,
+  frost: CFG.FROST,
+  gale: CFG.GALE,
+  boulder: CFG.BOULDER,
 };

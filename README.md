@@ -16,6 +16,12 @@ standing block), air attacks, dash, block (hold away — crouch to block
 lows), chip damage on block, counter-hits deal bonus damage, a Surge
 meter that fills as you fight, and Rage below 25% HP.
 
+**New in v5:** a 4-fighter roster — **Gale** (storm scythe, fastest) and
+**Boulder** (living mountain, hardest hits) join Ember and Frost — with
+a character select screen: pick your fighter, then P2 / the CPU picks,
+and the fight uses the chosen pair. Every fighter has its own moves,
+Surge projectile, and colors.
+
 **New in v4:** real body volume — tapered limbs with elbows and knees,
 gripping fists with fingers, visible faces (sharp eyes, brows, mouths
 that gasp and grin) — plus a working TRAINING mode with live frame
@@ -41,7 +47,9 @@ and a big flame-tongued fireball.
 | Shift / double-tap — dash | double-tap ← / → — dash |
 
 Hold away from your rival to block. P / Esc pauses, M mutes. Click
-the mode buttons or press 1 / 2 / 3 on the title screen; Enter starts.
+the mode buttons or press 1 / 2 / 3 on the title screen; Enter opens
+the character select, where you pick with a click, 1–4, or arrows +
+Enter.
 
 ## Modes
 

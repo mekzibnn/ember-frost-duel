@@ -2,7 +2,7 @@
 // Phases: title -> intro -> fight -> roundEnd -> matchEnd.
 // The world owns the timer, rounds, combos, counter-hits and Rage.
 
-import { CFG } from './config.js';
+import { CFG, ROSTER, FIGHTER_DEFS } from './config.js';
 import { MOVES, SURGE } from './moves.js';
 import { Fighter } from './fighter.js';
 import { RNG } from './random.js';
@@ -41,6 +41,12 @@ export class World {
     this.roundWins = [0, 0];
     this.lastMove = null; // training frame data for P1's last move
     this._lastAttackId = 0;
+    // Character select: ids from ROSTER, null until picked.
+    this.selP1 = null;
+    this.selP2 = null;
+    this.selPicking = 1; // 1 = P1 picks, 2 = P2 picks (2P local only)
+    this.selCursor = 0; // index into ROSTER
+    this._pickFrame = -100; // debounce: one pick per 10 frames
   }
 
   get p1() {
@@ -50,12 +56,55 @@ export class World {
     return this.fighters[1];
   }
 
+  // --- character select --------------------------------------------------
+  startSelect() {
+    this.phase = 'select';
+    this.phaseT = 0;
+    this.selP1 = null;
+    this.selP2 = null;
+    this.selPicking = 1;
+    this.selCursor = 0;
+  }
+
+  // Confirm one pick. P1 picks first; in VS CPU the CPU takes a random
+  // remaining fighter, in training the dummy is always Frost, in 2P
+  // local P2 picks next. Mirror matches are allowed.
+  confirmPick(id) {
+    if (this.phase !== 'select') return;
+    if (!ROSTER.includes(id)) return;
+    if (this.frame - this._pickFrame < 10) return;
+    this._pickFrame = this.frame;
+    if (this.selPicking === 1) {
+      this.selP1 = id;
+      if (this.mode === 'training') {
+        this.selP2 = 'frost';
+        this.startMatch(this.mode);
+        return;
+      }
+      if (this.mode === 'cpu') {
+        const rest = ROSTER.filter((r) => r !== id);
+        this.selP2 = rest[Math.floor(this.rng.f() * rest.length)];
+        this.startMatch(this.mode);
+        return;
+      }
+      this.selPicking = 2;
+      this.selCursor = 0;
+    } else {
+      this.selP2 = id;
+      this.startMatch(this.mode);
+    }
+  }
+
   setBanner(text, sub, dur) {
     this.banner = { text, sub: sub || '', t: 0, dur };
   }
 
   startMatch(mode) {
     this.mode = mode || 'cpu';
+    // Rebuild the pair from the select screen (defaults: Ember vs Frost).
+    const d1 = FIGHTER_DEFS[this.selP1 || 'ember'];
+    const d2 = FIGHTER_DEFS[this.selP2 || 'frost'];
+    this.fighters = [new Fighter(d1, 430, 1), new Fighter(d2, 850, -1)];
     this.round = 1;
     this.roundWins = [0, 0];
     this.fighters[0].wins = 0;
@@ -282,7 +331,7 @@ export class World {
       p.x + p.radius > hb.x0 && p.x - p.radius < hb.x1 &&
       p.y + p.radius > hb.y0 && p.y - p.radius < hb.y1;
     if (!overlap) return false;
-    const att = p.owner === 'ember' ? this.p1 : this.p2;
+    const att = this.fighters.find((f) => f.id === p.owner) || this.p1;
     if (def.blocksHeight(p.height)) {
       const chip = Math.max(1, Math.round(p.dmg * CFG.CHIP));
       def.takeChip(chip, 5, Math.sign(p.vx));
@@ -313,7 +362,7 @@ export class World {
     if (this.counterT > 0) this.counterT -= 1;
     if (this.comboShowT > 0) this.comboShowT -= 1;
 
-    if (this.phase === 'title') {
+    if (this.phase === 'title' || this.phase === 'select') {
       this.fighters[0].update({ ...EMPTY_INPUT }, this.fighters[1], this);
       this.fighters[1].update({ ...EMPTY_INPUT }, this.fighters[0], this);
       this.fx.update();
@@ -390,7 +439,7 @@ export class World {
       const p = this.projectiles[i];
       p.x += p.vx;
       p.life -= 1;
-      const def = p.owner === 'ember' ? this.p2 : this.p1;
+      const def = this.fighters.find((f) => f.id !== p.owner);
       let dead = p.life <= 0 || p.x < -80 || p.x > CFG.W + 80;
       if (!dead && def.hp > 0) dead = this.resolveProjectile(p, def);
       if (dead) {

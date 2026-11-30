@@ -13,7 +13,8 @@ export class Fighter {
     this.maxHp = CFG.MAX_HP;
     this.reset(x, facing);
     this.wins = 0;
-    this.idleSeed = def.id === 'ember' ? 0 : 2.1;
+    const seeds = { ember: 0, frost: 2.1, gale: 1.2, boulder: 3.0 };
+    this.idleSeed = seeds[def.id] !== undefined ? seeds[def.id] : 1.7;
   }
 
   reset(x, facing) {
