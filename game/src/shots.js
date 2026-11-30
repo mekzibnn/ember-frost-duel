@@ -58,12 +58,16 @@ function stageFight(w) {
   w.zoom = 1.28;
   w.zoomCX = 715;
   w.zoomCY = 500;
-  // Impact moment: big burst + ring + fire debris at Frost's chest,
-  // BELOW the katana tip — the blade and the contact stay visible
-  // above the burst instead of drowning in it.
+  // Impact moment: big burst + ring + fire debris ON the katana
+  // contact — the blade strikes Frost's chest plate where it grazes
+  // the hammer guard's top corner (world ~770,450, verified against
+  // the rendered frame: hand (720,387) -> blade tip (827,529) enters
+  // Frost's torso at (770,454)). The hollow ring wraps the contact
+  // instead of sitting below it at the waist, so blade, contact and
+  // burst read as one hit; both faces stay clear of the burst.
   // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
-  const ix = 805;
-  const iy = 500;
+  const ix = 770;
+  const iy = 450;
   w.fx.hitBurst(ix, iy, 'ember', true, true);
   for (let i = 0; i < 14; i += 1) {
     const a = (i / 14) * Math.PI * 2;
@@ -77,8 +81,8 @@ function stageFight(w) {
       rot: (i * 0.7) % 6.28, vr: 0.2,
     });
   }
-  // Ice shards bursting off Frost's guard.
-  w.fx.burst(830, 500, 'frost');
+  // Ice shards bursting off Frost's guard at the same contact point.
+  w.fx.burst(770, 450, 'frost');
   // Dust at Frost's feet, ember trail behind Ember.
   w.fx.dust(830, CFG.GROUND, 8);
   w.fx.dust(800, CFG.GROUND, 6);

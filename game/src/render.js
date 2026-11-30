@@ -984,6 +984,61 @@ export function drawFighter(ctx, f, t, alpha) {
 }
 
 // --- projectiles -----------------------------------------------------------
+// Deterministic 0..1 hash from an integer seed — no RNG state, so the
+// frozen shot frame (and live play) reproduces exactly.
+function flameHash(n) {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+// One jagged flame layer: a closed polygon sampled tail -> nose along
+// the top edge and back along the bottom. Each edge point is spiked
+// by a hash plus a time flicker, so the silhouette is uneven and
+// licks instead of reading as a smooth lens. seed offsets the spikes
+// per layer so the layers never share an edge.
+function flameBody(ctx, p, t, dir, len, wid, seed) {
+  const N = 10;
+  const tailX = p.x - dir * len;
+  const total = len + p.radius * 1.05;
+  const top = [];
+  const bot = [];
+  for (let i = 0; i <= N; i += 1) {
+    const u = i / N;
+    const x = tailX + dir * total * u;
+    const base = Math.sin(Math.PI * Math.pow(u, 0.7));
+    let h = wid * (0.25 + 0.75 * base) * (0.25 + 0.75 * u);
+    if (u > 0.85) h *= (1 - u) / 0.15;
+    const flick = Math.sin(t * 0.9 + i * 1.7 + seed) * 0.16;
+    const spikeT = (flameHash(i * 3 + seed) - 0.5) * 0.6;
+    const spikeB = (flameHash(i * 5 + seed + 31) - 0.5) * 0.6;
+    top.push([x, p.y - h * (1 + spikeT + flick)]);
+    bot.push([x, p.y + h * (1 + spikeB - flick)]);
+  }
+  ctx.beginPath();
+  ctx.moveTo(tailX, p.y);
+  for (const [x, y] of top) ctx.lineTo(x, y);
+  for (let i = N; i >= 0; i -= 1) ctx.lineTo(bot[i][0], bot[i][1]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// A small flame tongue licking off the body: a kinked spike with a
+// flickering tip, never a smooth triangle.
+function flameTongue(ctx, x, y, h, w, t, seed, col) {
+  const lean = Math.sin(t * 0.8 + seed) * w * 0.6;
+  const j1 = (flameHash(seed + 7) - 0.5) * w * 0.7;
+  const j2 = (flameHash(seed + 13) - 0.5) * w * 0.7;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(x - w, y);
+  ctx.lineTo(x - w * 0.3 + j1, y - h * 0.55);
+  ctx.lineTo(x + lean, y - h);
+  ctx.lineTo(x + w * 0.4 + j2, y - h * 0.5);
+  ctx.lineTo(x + w, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawFireball(ctx, p, t) {
   const r = p.radius;
   // smoke trail
@@ -997,58 +1052,73 @@ function drawFireball(ctx, p, t) {
     ctx.fill();
     ctx.restore();
   }
-  const glow = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, r * 2.1);
+  const glow = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, r * 2.6);
   glow.addColorStop(0, 'rgba(255, 250, 200, 0.95)');
-  glow.addColorStop(0.4, 'rgba(255, 150, 50, 0.6)');
+  glow.addColorStop(0.35, 'rgba(255, 150, 50, 0.65)');
   glow.addColorStop(1, 'rgba(255, 60, 20, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, r * 2.1, 0, TAU);
+  ctx.arc(p.x, p.y, r * 2.6, 0, TAU);
   ctx.fill();
-  // layered flame: outer red, middle orange, inner white-yellow.
-  // Each layer is a teardrop — round bulb at the front, a flickering
-  // tail streaming backward — so it reads as fire, not a disc.
+  // Turbulent flame: outer red, middle orange, inner yellow. Each
+  // layer is a jagged, spiked silhouette — uneven edges, a forked
+  // tail and tongues licking off the body — so it reads as fire
+  // catching air, not a smooth lens.
   const dir = Math.sign(p.vx) || 1;
   const layers = [
-    { len: r * 2.3, wid: r * 1.05, col: '#e8321e' },
-    { len: r * 1.8, wid: r * 0.8, col: '#ff7a2a' },
-    { len: r * 1.25, wid: r * 0.55, col: '#ffd94d' },
+    { len: r * 2.3, wid: r * 1.05, col: '#e8321e', seed: 3 },
+    { len: r * 1.8, wid: r * 0.8, col: '#ff7a2a', seed: 17 },
+    { len: r * 1.25, wid: r * 0.55, col: '#ffd94d', seed: 29 },
   ];
-  layers.forEach((L, li) => {
-    const wob = Math.sin(t * 0.5 + li * 2.2) * r * 0.12;
-    const tailX = p.x - dir * L.len;
-    const tailY = p.y + wob;
-    const frontX = p.x + dir * r * 0.55;
+  layers.forEach((L) => {
     ctx.fillStyle = L.col;
-    ctx.beginPath();
-    ctx.moveTo(tailX, tailY);
-    ctx.quadraticCurveTo(p.x - dir * L.len * 0.4, p.y - L.wid, p.x, p.y - L.wid * 0.85);
-    ctx.quadraticCurveTo(frontX + dir * r * 0.5, p.y - L.wid * 0.4, frontX + dir * r * 0.55, p.y);
-    ctx.quadraticCurveTo(frontX + dir * r * 0.5, p.y + L.wid * 0.4, p.x, p.y + L.wid * 0.85);
-    ctx.quadraticCurveTo(p.x - dir * L.len * 0.4, p.y + L.wid, tailX, tailY);
-    ctx.closePath();
-    ctx.fill();
+    flameBody(ctx, p, t, dir, L.len, L.wid, L.seed);
   });
-  // white-hot core
-  const core = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 0.5);
-  core.addColorStop(0, '#ffffff');
-  core.addColorStop(0.6, '#fffbe0');
-  core.addColorStop(1, 'rgba(255, 217, 77, 0)');
-  ctx.fillStyle = core;
+  // forked tail: two thin tongues streaming back off the tail tip
+  flameTongue(ctx, p.x - dir * r * 2.1, p.y - r * 0.15, r * 0.55, r * 0.22, t, 41, '#ff7a2a');
+  flameTongue(ctx, p.x - dir * r * 2.25, p.y + r * 0.2, r * 0.45, r * 0.18, t, 53, '#e8321e');
+  // tongues licking off the top and bottom of the body
+  flameTongue(ctx, p.x - dir * r * 0.6, p.y - r * 0.75, r * 0.7, r * 0.26, t, 61, '#ff7a2a');
+  flameTongue(ctx, p.x + dir * r * 0.3, p.y - r * 0.55, r * 0.55, r * 0.2, t, 71, '#ffd94d');
+  flameTongue(ctx, p.x - dir * r * 0.2, p.y + r * 0.7, r * 0.6, r * 0.22, t, 83, '#ff7a2a');
+  // white-hot core: a jagged blob, not a smooth disc
+  ctx.fillStyle = '#fffbe0';
   ctx.beginPath();
-  ctx.arc(p.x, p.y, r * 0.5, 0, TAU);
+  for (let i = 0; i <= 8; i += 1) {
+    const a = (i / 8) * TAU;
+    const rr2 = r * 0.5 * (0.68 + 0.42 * flameHash(i * 7 + 97)) * (1 + Math.sin(t * 1.1 + i * 2.3) * 0.08);
+    const cx = p.x + Math.cos(a) * rr2;
+    const cy = p.y + Math.sin(a) * rr2;
+    if (i === 0) ctx.moveTo(cx, cy);
+    else ctx.lineTo(cx, cy);
+  }
+  ctx.closePath();
   ctx.fill();
-  // embers streaming off the flame
-  for (let i = 0; i < 6; i += 1) {
-    const k = i / 6;
-    const ex = p.x - dir * (r * 1.2 + k * r * 2.2) + Math.sin(t * 0.4 + i * 1.9) * 6;
-    const ey = p.y + Math.sin(t * 0.6 + i * 2.7) * r * 0.7 - k * 14;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r * 0.22, 0, TAU);
+  ctx.fill();
+  // embers streaming off the flame: ten flying sparks, some rising,
+  // drawn as 4-point stars so they read as burning cinders, not dots
+  for (let i = 0; i < 10; i += 1) {
+    const k = i / 10;
+    const ex = p.x - dir * (r * 1.2 + k * r * 2.6) + Math.sin(t * 0.4 + i * 1.9) * 8;
+    const ey = p.y + Math.sin(t * 0.6 + i * 2.7) * r * 1.0 - k * 22;
+    const es = (6 - k * 3) * (0.8 + flameHash(i * 11 + 5) * 0.5);
     ctx.save();
-    ctx.globalAlpha = 0.9 * (1 - k * 0.6);
+    ctx.globalAlpha = 0.95 * (1 - k * 0.55);
     ctx.fillStyle = i % 2 ? '#ffb347' : '#ff5a3c';
     ctx.beginPath();
-    ctx.arc(ex, ey, 3.5 - k * 1.5, 0, TAU);
+    ctx.arc(ex, ey, es * 0.55, 0, TAU);
     ctx.fill();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(ex - es, ey);
+    ctx.lineTo(ex + es, ey);
+    ctx.moveTo(ex, ey - es);
+    ctx.lineTo(ex, ey + es);
+    ctx.stroke();
     ctx.restore();
   }
 }
