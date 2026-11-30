@@ -161,11 +161,14 @@ function poseFor(f, t) {
     p.weapon = 0.4;
   }
   if (f.blocking && (f.state === 'idle' || f.state === 'walk')) {
+    // Planted-hammer guard: both hands grip the handle, hammer head low
+    // across the body like a shield (reads as a block at a glance).
+    // armF 0.82 / armB 0.25 put both hands ON the shaft (s=72 / s=30).
     p.guard = true;
     p.lean = -0.1;
-    p.armF = -0.55;
-    p.weapon = -0.6;
-    p.armB = -0.35;
+    p.armF = 0.82;
+    p.weapon = 1.25;
+    p.armB = 0.25;
   }
   return p;
 }
@@ -316,8 +319,8 @@ function drawEmber(ctx, f, t, p, alpha) {
   const headY = -300 + drop;
 
   // --- back leg (darker) ---
-  limb(ctx, -6, hipY, p.legB.kx - 8, p.legB.ky + drop * 0.4, 20, '#5a1408', '#3a0c06');
-  limb(ctx, p.legB.kx - 8, p.legB.ky + drop * 0.4, p.legB.ax - 6, p.legB.ay, 17, '#6b1a0c', '#47100a');
+  limb(ctx, -6, hipY, p.legB.kx - 8, p.legB.ky + drop * 0.4, 28, '#5a1408', '#3a0c06');
+  limb(ctx, p.legB.kx - 8, p.legB.ky + drop * 0.4, p.legB.ax - 6, p.legB.ay, 24, '#6b1a0c', '#47100a');
   // back boot
   ctx.fillStyle = '#47100a';
   rr(ctx, p.legB.ax - 16, p.legB.ay - 8, 30, 14, 5);
@@ -393,8 +396,8 @@ function drawEmber(ctx, f, t, p, alpha) {
   ctx.restore();
 
   // --- front leg ---
-  limb(ctx, 6, hipY, p.legF.kx, p.legF.ky + drop * 0.4, 22, '#8a1d12', '#5a1408');
-  limb(ctx, p.legF.kx, p.legF.ky + drop * 0.4, p.legF.ax, p.legF.ay, 19, '#a32414', '#6b1a0c');
+  limb(ctx, 6, hipY, p.legF.kx, p.legF.ky + drop * 0.4, 31, '#8a1d12', '#5a1408');
+  limb(ctx, p.legF.kx, p.legF.ky + drop * 0.4, p.legF.ax, p.legF.ay, 27, '#a32414', '#6b1a0c');
   // front boot
   ctx.fillStyle = '#7a2a18';
   rr(ctx, p.legF.ax - 12, p.legF.ay - 9, 34, 15, 5);
@@ -405,7 +408,7 @@ function drawEmber(ctx, f, t, p, alpha) {
   // --- back arm (hangs, holds sheath) ---
   const shoB = { x: -8, y: shoY + 12 };
   const handB = handPos(shoB, p.armB, 66);
-  limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 17, '#a32414', '#6b1a0c');
+  limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 24, '#a32414', '#6b1a0c');
   ctx.fillStyle = D.skin[1];
   ctx.beginPath();
   ctx.arc(handB.x, handB.y, 8, 0, TAU);
@@ -481,7 +484,7 @@ function drawEmber(ctx, f, t, p, alpha) {
   // --- front arm + katana ---
   const shoF = { x: 14, y: shoY + 10 };
   const handF = handPos(shoF, p.armF, 78);
-  limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 19, '#c21f26', '#7a0e12');
+  limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 27, '#c21f26', '#7a0e12');
   // gripping hand
   ctx.fillStyle = D.skin[1];
   ctx.beginPath();
@@ -532,8 +535,8 @@ function drawFrost(ctx, f, t, p, alpha) {
   const headY = -330 + drop;
 
   // --- back leg (armored, darker) ---
-  limb(ctx, -10, hipY, p.legB.kx - 10, p.legB.ky + drop * 0.4, 30, '#16324a', '#0d1f33');
-  limb(ctx, p.legB.kx - 10, p.legB.ky + drop * 0.4, p.legB.ax - 8, p.legB.ay, 27, '#1f4d7a', '#12283f');
+  limb(ctx, -10, hipY, p.legB.kx - 10, p.legB.ky + drop * 0.4, 42, '#16324a', '#0d1f33');
+  limb(ctx, p.legB.kx - 10, p.legB.ky + drop * 0.4, p.legB.ax - 8, p.legB.ay, 38, '#1f4d7a', '#12283f');
   ctx.fillStyle = '#10233a';
   rr(ctx, p.legB.ax - 18, p.legB.ay - 12, 40, 20, 6);
   ctx.fill();
@@ -598,8 +601,8 @@ function drawFrost(ctx, f, t, p, alpha) {
   ctx.fillRect(8, hipY - 10, 16, 15);
 
   // --- front leg ---
-  limb(ctx, 10, hipY, p.legF.kx, p.legF.ky + drop * 0.4, 32, '#2a5d8f', '#16324a');
-  limb(ctx, p.legF.kx, p.legF.ky + drop * 0.4, p.legF.ax, p.legF.ay, 29, '#3f8fd2', '#1f4d7a');
+  limb(ctx, 10, hipY, p.legF.kx, p.legF.ky + drop * 0.4, 45, '#2a5d8f', '#16324a');
+  limb(ctx, p.legF.kx, p.legF.ky + drop * 0.4, p.legF.ax, p.legF.ay, 41, '#3f8fd2', '#1f4d7a');
   ctx.fillStyle = '#1e4066';
   rr(ctx, p.legF.ax - 14, p.legF.ay - 12, 44, 20, 6);
   ctx.fill();
@@ -609,7 +612,7 @@ function drawFrost(ctx, f, t, p, alpha) {
   // --- back arm (to hammer handle) ---
   const shoB = { x: -16, y: shoY + 16 };
   const handB = handPos(shoB, p.armB, 84);
-  limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 26, '#1f4d7a', '#12283f');
+  limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 36, '#1f4d7a', '#12283f');
   // big glove
   ctx.fillStyle = D.armor[1];
   ctx.beginPath();
@@ -693,7 +696,7 @@ function drawFrost(ctx, f, t, p, alpha) {
   // --- front arm + hammer (two-handed grip) ---
   const shoF = { x: 20, y: shoY + 14 };
   const handF = handPos(shoF, p.armF, 86);
-  limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 28, '#2a5d8f', '#16324a');
+  limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 39, '#2a5d8f', '#16324a');
   ctx.fillStyle = D.armor[1];
   ctx.beginPath();
   ctx.arc(handF.x, handF.y, 13, 0, TAU);
@@ -736,8 +739,8 @@ function drawKO(ctx, f, t) {
     ctx.beginPath();
     ctx.arc(52, -16, 22, Math.PI, 0);
     ctx.fill();
-    limb(ctx, -140, -8, -100, 6, 18, '#5a1408', '#3a0c06');
-    limb(ctx, -140, -8, -96, -14, 18, '#5a1408', '#3a0c06');
+    limb(ctx, -140, -8, -100, 6, 25, '#5a1408', '#3a0c06');
+    limb(ctx, -140, -8, -96, -14, 25, '#5a1408', '#3a0c06');
   } else {
     ctx.fillStyle = '#1f4d7a';
     rr(ctx, -170, -44, 220, 66, 24);
@@ -750,8 +753,8 @@ function drawKO(ctx, f, t) {
     ctx.beginPath();
     ctx.arc(62, -20, 24, Math.PI, 0);
     ctx.fill();
-    limb(ctx, -160, -10, -116, 8, 26, '#12283f', '#0d1f33');
-    limb(ctx, -160, -10, -110, -18, 26, '#12283f', '#0d1f33');
+    limb(ctx, -160, -10, -116, 8, 36, '#12283f', '#0d1f33');
+    limb(ctx, -160, -10, -110, -18, 36, '#12283f', '#0d1f33');
   }
   // circling stars
   ctx.fillStyle = '#ffd94d';
@@ -1172,7 +1175,16 @@ export function drawTitle(ctx, world, t) {
 }
 
 export function drawEnd(ctx, world, t) {
-  textOutlined(ctx, 'MATCH END', 640, 108, 26, '#f5e9d0', '#160a08');
+  // Dark backing pill so MATCH END stays readable over drifting clouds.
+  ctx.save();
+  ctx.fillStyle = 'rgba(22,10,18,0.85)';
+  rr(ctx, 520, 94, 240, 40, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#f5e9d0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  textOutlined(ctx, 'MATCH END', 640, 114, 26, '#f5e9d0', '#160a08');
+  ctx.restore();
   const w = world.winner;
   const wName = w ? w.name : 'EMBER';
   textOutlined(ctx, `${wName} WINS`, 640, 195, 96, '#ffb347', '#160a08');

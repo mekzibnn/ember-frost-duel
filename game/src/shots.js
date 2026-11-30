@@ -25,7 +25,7 @@ function stageFight(w) {
   w.frame = 240;
   w.round = 1;
   w.timer = 52 * 60;
-  f1.x = 580;
+  f1.x = 600;
   f1.y = 540;
   f1.facing = 1;
   f1.airborne = true;
@@ -79,7 +79,7 @@ function stageFight(w) {
       grav: 0, shape: 'spark',
     });
   }
-  w.fx.addFloat(ix, iy - 46, '-18', '#ff5a2a', 44);
+  w.fx.addFloat(ix, iy - 56, '-18', '#ff5a2a', 56);
   w.fx.speedLine(f1);
   return w;
 }
@@ -122,13 +122,13 @@ function stageSurge(w) {
   f2.hp = 80;
   f2.meter = 40;
   w.projectiles.push({
-    kind: 'ember', x: 690, y: 470, vx: 9, vy: 0, radius: 40, owner: 'ember', dmg: 16,
+    kind: 'ember', x: 715, y: 465, vx: 9, vy: 0, radius: 58, owner: 'ember', dmg: 16,
   });
   w.banner = { text: 'SURGE!', sub: '', t: 20, dur: 90 };
   // Ember trail behind the fireball + guard sparks on Frost.
   for (let i = 0; i < 12; i += 1) {
     w.fx.addParticle({
-      x: 660 - i * 12, y: 470 + ((i * 7) % 20) - 10,
+      x: 685 - i * 12, y: 465 + ((i * 7) % 20) - 10,
       vx: -2, vy: -0.6, life: 18,
       size: 5 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffd94d',
       grav: 0, shape: 'spark',
@@ -179,11 +179,17 @@ function stageKO(w) {
 }
 
 export function applyShot(world, name, seed) {
-  if (name === 'fight') return stageFight(world);
-  if (name === 'title') return stageTitle(world);
-  if (name === 'surge') return stageSurge(world);
-  if (name === 'ko') return stageKO(world);
-  return stageFight(world);
+  let w;
+  if (name === 'fight') w = stageFight(world);
+  else if (name === 'title') w = stageTitle(world);
+  else if (name === 'surge') w = stageSurge(world);
+  else if (name === 'ko') w = stageKO(world);
+  else w = stageFight(world);
+  // Age the frozen effects: the world is never stepped in shot mode,
+  // so without this the impact rings stay at radius 8 and the burst
+  // particles pile at the hit point (the spark reads as a dot).
+  for (let i = 0; i < 6; i += 1) w.fx.update();
+  return w;
 }
 
 export function makeShotWorld(name, seed, audio) {
