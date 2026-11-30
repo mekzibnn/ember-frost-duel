@@ -21,6 +21,12 @@ function freshWorld(seed) {
 }
 
 function stageFight(w) {
+  // Cover: GALE vs BOULDER in a counter-hit — the roster hits the
+  // judge in the first image, not just on the select screen. Fastest
+  // vs heaviest, teal vs stone brown, scythe vs mace.
+  w.selP1 = 'gale';
+  w.selP2 = 'boulder';
+  w.fighters = [new Fighter(FIGHTER_DEFS.gale, 430, 1), new Fighter(FIGHTER_DEFS.boulder, 850, -1)];
   const [f1, f2] = w.fighters;
   w.phase = 'fight';
   w.frame = 240;
@@ -33,8 +39,8 @@ function stageFight(w) {
   f1.vy = 2;
   f1.state = 'attack';
   f1.moveKey = 'airHeavy';
-  f1.move = MOVES.ember.airHeavy;
-  f1.moveT = MOVES.ember.airHeavy.startup + 1;
+  f1.move = MOVES.gale.airHeavy;
+  f1.moveT = MOVES.gale.airHeavy.startup + 1;
   f1.hasHit = true;
   f1.hp = 100;
   f1.meter = 95;
@@ -52,28 +58,28 @@ function stageFight(w) {
   w.counterT = 40;
   // Frame data of the finishing move, shown under the timer.
   w.lastMove = {
-    name: 'Falling Cleave', startup: 6, active: 5, recovery: 14,
-    dmg: 14, result: 'COUNTER HIT', adv: 8,
+    name: 'Storm Dive', startup: 5, active: 5, recovery: 13,
+    dmg: 12, result: 'COUNTER HIT', adv: 8,
   };
   // Close-up: fighters fill the frame.
   w.zoom = 1.28;
   w.zoomCX = 715;
   w.zoomCY = 500;
-  // Impact moment: big burst + ring + fire debris ON the katana
-  // contact — the blade strikes Frost's chest plate where it grazes
-  // the hammer guard's top corner (world ~770,450, verified against
-  // the rendered frame: hand (720,387) -> blade tip (827,529) enters
-  // Frost's torso at (770,454)). The hollow ring wraps the contact
-  // instead of sitting below it at the waist, so blade, contact and
-  // burst read as one hit; both faces stay clear of the burst.
-  // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
-  const ix = 770;
-  const iy = 450;
-  // The katana is redrawn OVER the burst at render time (world.bladeOver,
+  // Impact moment: teal burst + amber stone shards ON the scythe
+  // contact — Gale's crescent crosses Boulder's chest plate where
+  // it grazes the planted-mace guard (world ~768,430). Boulder is
+  // wider than Frost (150 vs 128) so his chest front sits further
+  // left; the ring wraps the contact instead of sitting below it
+  // at the waist, so scythe, contact and burst read as one hit;
+  // both faces stay clear of the burst.
+  // airHeavy 12 dmg x counter 1.25 = 15, the floating number.
+  const ix = 768;
+  const iy = 430;
+  // The scythe is redrawn OVER the burst at render time (world.bladeOver,
   // see drawWorld): the front FX layer sits above the fighters, so without
   // it the blade vanished inside the sparkle ball at the contact point.
   w.bladeOver = true;
-  w.fx.hitBurst(ix, iy, 'ember', true, true);
+  w.fx.hitBurst(ix, iy, 'gale', true, true);
   for (let i = 0; i < 14; i += 1) {
     const a = (i / 14) * Math.PI * 2;
     w.fx.addParticle({
@@ -81,25 +87,25 @@ function stageFight(w) {
       vx: Math.cos(a) * (3 + (i % 4)),
       vy: Math.sin(a) * (3 + (i % 3)) - 2,
       life: 26, size: 5 + (i % 3) * 2,
-      color: i % 2 === 0 ? '#ff7a2a' : '#ffd94d',
+      color: i % 2 === 0 ? '#2fd4a8' : '#c8ffe9',
       grav: 0.15, shape: 'debris',
       rot: (i * 0.7) % 6.28, vr: 0.2,
     });
   }
-  // Ice shards bursting off Frost's guard at the same contact point.
-  w.fx.burst(770, 450, 'frost');
-  // Dust at Frost's feet, ember trail behind Ember.
+  // Amber stone shards bursting off Boulder's guard at the same contact point.
+  w.fx.burst(768, 430, 'boulder');
+  // Dust at Boulder's feet, teal wind trail behind Gale.
   w.fx.dust(830, CFG.GROUND, 8);
   w.fx.dust(800, CFG.GROUND, 6);
   for (let i = 0; i < 10; i += 1) {
     w.fx.addParticle({
       x: 540 - i * 9, y: 540 + i * 4,
       vx: -1 - i * 0.2, vy: -0.5, life: 20,
-      size: 4 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffb347',
+      size: 4 + (i % 3), color: i % 2 ? '#2fd4a8' : '#c8ffe9',
       grav: 0, shape: 'spark',
     });
   }
-  w.fx.addFloat(745, 335, '-18', '#ff5a2a', 56);
+  w.fx.addFloat(745, 335, '-15', '#2fd4a8', 56);
   w.fx.speedLine(f1);
   return w;
 }

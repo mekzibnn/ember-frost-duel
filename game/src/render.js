@@ -1939,12 +1939,17 @@ export function drawHUD(ctx, world) {
   // HP bars
   drawBar(ctx, 40, barY, barW, barH, f1.hp / f1.maxHp, trailHp.get(f1.id), f1.def.bar[0], f1.def.bar[1], false);
   drawBar(ctx, 720, barY, barW, barH, f2.hp / f2.maxHp, trailHp.get(f2.id), f2.def.bar[0], f2.def.bar[1], true);
-  // names + round pips
+  // names + round pips — pips sit clear of each name, measured per name
+  // so a long name (BOULDER) never collides with its pips (the old
+  // fixed positions put a pip ON the B of BOULDER on the cover).
+  ctx.font = '900 26px system-ui, sans-serif';
+  const nameW1 = ctx.measureText(f1.name).width;
+  const nameW2 = ctx.measureText(f2.name).width;
   textOutlined(ctx, f1.name, 42, 16, 26, f1.def.nameColor, '#160a08', 'left');
   textOutlined(ctx, f2.name, 1238, 16, 26, f2.def.nameColor, '#160a08', 'right');
   for (let i = 0; i < 2; i += 1) {
-    star(ctx, 150 + i * 26, 16, 9, f1.wins > i);
-    star(ctx, 1130 - i * 26, 16, 9, f2.wins > i);
+    star(ctx, 42 + nameW1 + 20 + i * 26, 16, 9, f1.wins > i);
+    star(ctx, 1238 - nameW2 - 20 - i * 26, 16, 9, f2.wins > i);
   }
   // RAGE labels
   if (f1.rage) {
@@ -2426,13 +2431,17 @@ export function drawWorld(ctx, world, t) {
   }
   // impact rings, particles, floating numbers
   fx.drawFront(ctx);
-  // Cover only: redraw Ember's katana OVER the impact burst. The front
-  // FX layer above is drawn on top of the fighters, so in the cover the
-  // burst swallowed the blade at the contact point and the slash read as
-  // a confetti ball. The re-draw uses the exact same pose and transform
-  // as drawEmber, so the blade lands pixel-identical — just on top of
-  // the burst, crossing Frost's chest. Live play is untouched (the flag
-  // is only set by the cover staging in shots.js).
+  // Cover only: redraw the attacker's weapon OVER the impact burst.
+  // The front FX layer above is drawn on top of the fighters, so in
+  // the cover the burst swallowed the blade at the contact point and
+  // the slash read as a confetti ball. The re-draw uses the exact
+  // same pose and transform as the fighter's own draw function, so
+  // the weapon lands pixel-identical — just on top of the burst,
+  // crossing the defender's chest. Live play is untouched (the flag
+  // is only set by the cover staging in shots.js). The weapon and
+  // shoulder geometry dispatch on the attacker's id: Gale's scythe
+  // (shoY -279, arm 74, blade 140, same as drawGale) vs Ember's
+  // katana (shoY -268, arm 78, blade 150, same as drawEmber).
   if (world.bladeOver) {
     const f1 = world.fighters[0];
     const p = poseFor(f1, t);
@@ -2441,9 +2450,15 @@ export function drawWorld(ctx, world, t) {
     ctx.scale(f1.facing, 1);
     ctx.rotate(p.lean * 0.35);
     ctx.translate(0, p.bob * 0.4);
-    const shoY = -268 + p.drop;
-    const handF = handPos({ x: 14, y: shoY + 10 }, p.armF, 78);
-    drawKatana(ctx, handF.x, handF.y, p.weapon, 150, t);
+    if (f1.id === 'gale') {
+      const shoY = -279 + p.drop;
+      const handF = handPos({ x: 14, y: shoY + 10 }, p.armF, 74);
+      drawScythe(ctx, handF.x, handF.y, p.weapon, 140, t);
+    } else {
+      const shoY = -268 + p.drop;
+      const handF = handPos({ x: 14, y: shoY + 10 }, p.armF, 78);
+      drawKatana(ctx, handF.x, handF.y, p.weapon, 150, t);
+    }
     ctx.restore();
   }
   ctx.restore();
