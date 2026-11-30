@@ -1,307 +1,306 @@
-// One fighter: its body, its state machine and its physics. This file
-// knows nothing about the match around it — the world decides when an
-// attack starts and whether it lands; this file only moves, jumps, dashes
-// and recovers. States: idle, walk, jump, crouch, dash, attack, hit,
-// block, ko, win.
+// Fighter: one combatant. State machine + physics + hurt/attack boxes.
+// Rendering reads state here but lives in render.js; hit resolution
+// lives in world.js. This file only owns the fighter itself.
 
-import { ARENA, FIELD } from './config.js';
-import { moveOf } from './moves.js';
+import { CFG } from './config.js';
+import { MOVES } from './moves.js';
 
-const DASH_FRAMES = 10;
-const DASH_SPEED = 920;
-const DASH_COOLDOWN = 26;
-const HIT_STUN_BASE = 10;
-
-export function createFighter(def, facing) {
-  return {
-    def,
-    facing,
-    x: def.spawnX,
-    y: FIELD.groundY,
-    vx: 0,
-    vy: 0,
-    grounded: true,
-    state: 'idle',
-    stateT: 0,
-    attackId: null,
-    attackT: 0,
-    attackConnected: false,
-    crouching: false,
-    hp: 100,
-    meter: 0,
-    wins: 0,
-    combo: 0,
-    comboTimer: 0,
-    rage: false,
-    hitFlash: 0,
-    hitStun: 0,
-    blockStun: 0,
-    walkPhase: 0,
-    dashCd: 0,
-    dashDir: 0,
-    cpuTimer: 0,
-    cpuPlan: null,
-    cpuEdge: false,
-  };
-}
-
-export function resetFighter(f, x, facing) {
-  f.x = x;
-  f.y = FIELD.groundY;
-  f.vx = 0;
-  f.vy = 0;
-  f.facing = facing;
-  f.grounded = true;
-  f.state = 'idle';
-  f.stateT = 0;
-  f.attackId = null;
-  f.attackT = 0;
-  f.attackConnected = false;
-  f.crouching = false;
-  f.hp = 100;
-  f.meter = 0;
-  f.combo = 0;
-  f.comboTimer = 0;
-  f.rage = false;
-  f.hitFlash = 0;
-  f.hitStun = 0;
-  f.blockStun = 0;
-  f.walkPhase = 0;
-  f.dashCd = 0;
-  f.cpuTimer = 0;
-  f.cpuPlan = null;
-}
-
-/** The body box an attack must overlap: narrower and shorter while crouched. */
-export function fighterHurtBox(f) {
-  const h = f.def.height * (f.crouching || f.state === 'crouch' ? 0.72 : 1);
-  const w = f.def.halfWidth * 2;
-  if (f.state === 'ko') return { x: f.x - 95, y: f.y - 42, w: 190, h: 42 };
-  return { x: f.x - f.def.halfWidth, y: f.y - h, w, h };
-}
-
-/**
- * The strike box of the current swing, or null when the swing is not in
- * its active frames. The box reaches forward from the fighter's front
- * edge by the move's reach; low swings hug the ground.
- */
-export function fighterAttackBox(f, move) {
-  if (f.state !== 'attack' || !move || move.kind !== 'strike') return null;
-  if (f.attackT < move.startup || f.attackT >= move.startup + move.active) return null;
-  const front = f.x + f.facing * f.def.halfWidth;
-  const x = f.facing === 1 ? front : front - move.reach;
-  const top = move.height === 'low' ? f.y - 74 : f.y - f.def.height * 0.8;
-  const h = move.height === 'low' ? 64 : f.def.height * 0.52;
-  return { x, y: top, w: move.reach, h };
-}
-
-/** True while the fighter is holding away from the foe, standing or crouched. */
-export function fighterIsBlocking(f) {
-  return f.state === 'block';
-}
-
-/** Start a swing if the fighter is free to act. Returns false otherwise. */
-export function fighterStartAttack(f, moveId) {
-  const move = moveOf(f.def.id, moveId);
-  if (!move) return false;
-  if (f.state !== 'idle' && f.state !== 'walk' && f.state !== 'crouch' && f.state !== 'jump') return false;
-  if (move.air && f.grounded) return false;
-  if (!move.air && !f.grounded) return false;
-  f.state = 'attack';
-  f.stateT = 0;
-  f.attackId = moveId;
-  f.attackT = 0;
-  f.attackConnected = false;
-  if (f.grounded) f.vx = 0;
-  return true;
-}
-
-function landFighter(f, events, hard) {
-  f.y = FIELD.groundY;
-  f.vy = 0;
-  f.grounded = true;
-  if (f.state === 'jump') {
-    f.state = 'idle';
-    f.stateT = 0;
-    events.push({ kind: 'land', x: f.x, y: f.y, hard: !!hard });
-  } else if (f.state === 'attack') {
-    const wasAirHeavy = f.attackId === 'airHeavy';
-    f.state = 'idle';
-    f.stateT = 0;
-    f.attackId = null;
-    events.push({ kind: 'land', x: f.x, y: f.y, hard: wasAirHeavy });
-  }
-}
-
-/**
- * One fixed step of movement and state timing. `control` carries held
- * directions and edge-triggered actions for this step. Attack starts are
- * the world's job; this only times them out and moves the body.
- */
-export function fighterStep(f, control, events) {
-  f.stateT += 1;
-  if (f.hitFlash > 0) f.hitFlash -= 1;
-  if (f.dashCd > 0) f.dashCd -= 1;
-
-  if (f.state === 'ko' || f.state === 'win') {
-    f.vx = 0;
-    return;
+export class Fighter {
+  constructor(def, x, facing) {
+    this.def = def;
+    this.id = def.id;
+    this.name = def.name;
+    this.maxHp = CFG.MAX_HP;
+    this.reset(x, facing);
+    this.wins = 0;
+    this.idleSeed = def.id === 'ember' ? 0 : 2.1;
   }
 
-  if (f.state === 'hit') {
-    f.x += f.vx * (1 / 60);
-    f.vx *= 0.86;
-    if (f.stateT >= f.hitStun) {
-      f.state = 'idle';
-      f.stateT = 0;
-      f.vx = 0;
-    }
-    clampToArena(f);
-    return;
+  reset(x, facing) {
+    this.x = x;
+    this.y = CFG.GROUND;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = facing;
+    this.hp = this.maxHp;
+    this.meter = 0;
+    this.state = 'idle';
+    this.stateT = 0;
+    this.moveKey = null;
+    this.move = null;
+    this.moveT = 0;
+    this.attackId = 0;
+    this.hasHit = false;
+    this.blocking = false;
+    this.crouch = false;
+    this.airborne = false;
+    this.airUsed = false;
+    this.combo = 0;
+    this.comboT = 0;
+    this.rage = false;
+    this.hurtT = 0;
+    this.flash = 0;
+    this.dashT = 0;
+    this.dashDir = 0;
+    this.walkPhase = 0;
+    this.jabToggle = false;
+    this.perfect = true;
+    this.winPose = false;
+    this.ko = false;
   }
 
-  if (f.state === 'block') {
-    if (f.blockStun > 0) f.blockStun -= 1;
-    f.x += f.vx * (1 / 60);
-    f.vx *= 0.8;
-    const stillHolding = f.grounded && control.move === -f.facing;
-    if (f.blockStun <= 0 && !stillHolding) {
-      f.state = 'idle';
-      f.stateT = 0;
-    }
-    f.crouching = control.crouch && f.grounded;
-    clampToArena(f);
-    return;
+  get height() {
+    return this.def.height;
+  }
+  get width() {
+    return this.def.width;
   }
 
-  if (f.state === 'attack') {
-    const move = moveOf(f.def.id, f.attackId);
-    f.attackT += 1;
-    if (!f.grounded) {
-      f.vy += f.def.gravity * (1 / 60);
-      f.y += f.vy * (1 / 60);
-      f.x += f.vx * (1 / 60);
-      if (f.y >= FIELD.groundY) landFighter(f, events, false);
-    }
-    if (move && f.attackT >= move.startup + move.active + move.recovery) {
-      f.state = f.grounded ? 'idle' : 'jump';
-      f.stateT = 0;
-      f.attackId = null;
-    }
-    clampToArena(f);
-    return;
+  // Hurt box in world coords: {x0, y0(top), x1, y1(bottom)}.
+  hurtBox() {
+    const h = this.ko ? 46 : this.height * (this.crouch ? 0.72 : 1);
+    const w = this.ko ? this.height * 0.85 : this.width;
+    return {
+      x0: this.x - w / 2,
+      x1: this.x + w / 2,
+      y0: this.y - h,
+      y1: this.y,
+    };
   }
 
-  if (f.state === 'dash') {
-    f.vx = f.dashDir * DASH_SPEED;
-    f.x += f.vx * (1 / 60);
-    if (f.stateT >= DASH_FRAMES) {
-      f.state = 'idle';
-      f.stateT = 0;
-      f.vx = 0;
-    }
-    clampToArena(f);
-    return;
-  }
-
-  // Neutral ground states: idle, walk, crouch, jump.
-  f.crouching = !!control.crouch && f.grounded;
-  if (f.grounded && control.move === -f.facing && f.state !== 'jump') {
-    f.state = 'block';
-    f.stateT = 0;
-    f.vx = 0;
-    return;
-  }
-  if (control.jump && f.grounded) {
-    f.vy = -f.def.jumpVel;
-    f.grounded = false;
-    f.state = 'jump';
-    f.stateT = 0;
-    events.push({ kind: 'jump', x: f.x, y: f.y });
-  }
-  if (control.dash && f.grounded && f.dashCd <= 0) {
-    f.state = 'dash';
-    f.stateT = 0;
-    f.dashDir = control.move !== 0 ? control.move : f.facing;
-    f.dashCd = DASH_COOLDOWN;
-    events.push({ kind: 'dash', x: f.x, y: f.y, dir: f.dashDir });
-    return;
-  }
-  if (f.grounded) {
-    if (f.crouching) {
-      f.vx = 0;
-      f.state = 'crouch';
-    } else if (control.move !== 0) {
-      f.vx = control.move * f.def.walkSpeed;
-      f.state = 'walk';
-      f.walkPhase += 0.22;
+  // Current attack box while in the active window, else null.
+  attackBox() {
+    if (this.state !== 'attack' || !this.move) return null;
+    const m = this.move;
+    if (this.moveT < m.startup || this.moveT >= m.startup + m.active) return null;
+    const reach = m.reach;
+    const x0 = this.facing > 0 ? this.x + 10 : this.x - reach;
+    const x1 = this.facing > 0 ? this.x + reach : this.x - 10;
+    let y0;
+    let y1;
+    if (m.kind === 'low') {
+      y0 = this.y - 90;
+      y1 = this.y - 6;
+    } else if (m.kind === 'air') {
+      y0 = this.y - this.height * 0.85;
+      y1 = this.y - 10;
     } else {
-      f.vx = 0;
-      f.state = 'idle';
+      y0 = this.y - this.height * 0.82;
+      y1 = this.y - this.height * 0.28;
     }
-    f.x += f.vx * (1 / 60);
-  } else {
-    f.vy += f.def.gravity * (1 / 60);
-    f.y += f.vy * (1 / 60);
-    f.x += (f.vx + control.move * f.def.walkSpeed * 0.45) * (1 / 60);
-    if (f.y >= FIELD.groundY) landFighter(f, events, false);
+    return { x0, x1, y0, y1 };
   }
-  clampToArena(f);
-}
 
-function clampToArena(f) {
-  if (f.x < ARENA.left) {
-    f.x = ARENA.left;
-    f.vx = 0;
-  } else if (f.x > ARENA.right) {
-    f.x = ARENA.right;
-    f.vx = 0;
+  startMove(key) {
+    const table = MOVES[this.id];
+    const m = table[key];
+    if (!m) return false;
+    this.state = 'attack';
+    this.stateT = 0;
+    this.moveKey = key;
+    this.move = m;
+    this.moveT = 0;
+    this.attackId += 1;
+    this.hasHit = false;
+    this.vx = 0;
+    return true;
   }
-}
 
-/** A clean hit: damage, knockback away from the attacker, stun, flash. */
-export function fighterApplyHit(f, damage, knockDir, knock, stun) {
-  f.hp = Math.max(0, f.hp - damage);
-  f.vx = knockDir * knock;
-  f.vy = 0;
-  f.state = 'hit';
-  f.stateT = 0;
-  f.hitStun = HIT_STUN_BASE + stun;
-  f.hitFlash = 6;
-  f.combo = 0;
-  f.comboTimer = 0;
-}
+  // Can this fighter block a move of the given height right now?
+  blocksHeight(height) {
+    if (!this.blocking) return false;
+    if (height === 'high') return !this.crouch;
+    if (height === 'low') return this.crouch;
+    return true; // 'mid' is blocked either way
+  }
 
-/** A blocked hit: chip damage only, brief block stun, small push. */
-export function fighterApplyBlock(f, chip, stun) {
-  f.hp = Math.max(0, f.hp - chip);
-  f.vx = -f.facing * 46;
-  f.state = 'block';
-  f.stateT = 0;
-  f.blockStun = stun;
-}
+  takeHit(dmg, stun, knock, dir) {
+    this.hp = Math.max(0, this.hp - dmg);
+    this.perfect = false;
+    this.rage = this.hp > 0 && this.hp <= CFG.RAGE_HP;
+    this.state = 'hit';
+    this.stateT = 0;
+    this.move = null;
+    this.moveKey = null;
+    this.hurtT = stun;
+    this.flash = 5;
+    this.vx = knock * dir;
+    if (this.airborne) this.vy = Math.min(this.vy, -2);
+    this.meter = Math.min(CFG.MAX_METER, this.meter + 5);
+  }
 
-export function fighterAddMeter(f, amount) {
-  f.meter = Math.max(0, Math.min(100, f.meter + amount));
-}
+  takeChip(dmg, knock, dir) {
+    this.hp = Math.max(0, this.hp - dmg);
+    this.perfect = false;
+    this.hurtT = 6;
+    this.flash = 3;
+    this.vx = knock * 0.5 * dir;
+    this.meter = Math.min(CFG.MAX_METER, this.meter + 2);
+  }
 
-export function fighterSetKo(f) {
-  f.state = 'ko';
-  f.stateT = 0;
-  f.vx = 0;
-  f.vy = 0;
-  f.y = FIELD.groundY;
-  f.grounded = true;
-  f.attackId = null;
-  // A fallen fighter keeps no combo: the counter belongs to the living.
-  f.combo = 0;
-  f.comboTimer = 0;
-}
+  update(inp, foe, world) {
+    this.stateT += 1;
+    if (this.flash > 0) this.flash -= 1;
+    if (this.comboT > 0) {
+      this.comboT -= 1;
+      if (this.comboT === 0) this.combo = 0;
+    }
 
-export function fighterSetWin(f) {
-  f.state = 'win';
-  f.stateT = 0;
-  f.vx = 0;
-  f.vy = 0;
-  f.attackId = null;
+    // Facing always tracks the opponent while standing.
+    if (!this.ko && this.state !== 'attack') {
+      this.facing = foe.x >= this.x ? 1 : -1;
+    }
+
+    const awayHeld = this.facing > 0 ? inp.left : inp.right;
+    const towardHeld = this.facing > 0 ? inp.right : inp.left;
+
+    switch (this.state) {
+      case 'idle':
+      case 'walk': {
+        this.blocking = awayHeld;
+        this.crouch = !!inp.crouch && !this.airborne;
+        if (this.blocking) {
+          this.state = 'idle';
+          this.vx = 0;
+          break;
+        }
+        if (inp.jump && !this.airborne) {
+          this.vy = CFG.JUMP_VEL;
+          this.airborne = true;
+          this.state = 'jump';
+          this.airUsed = false;
+          world.fx.dust(this.x, this.y, 6);
+          world.audio.jump();
+          break;
+        }
+        if (inp.dash && this.dashT <= 0) {
+          this.state = 'dash';
+          this.dashT = CFG.DASH_FRAMES;
+          this.dashDir = towardHeld ? this.facing : -this.facing;
+          world.fx.ghost(this);
+          world.audio.dash();
+          break;
+        }
+        if (inp.jab) {
+          this.crouch = !!inp.crouch;
+          if (this.crouch) this.startMove('low');
+          else {
+            this.jabToggle = !this.jabToggle;
+            this.startMove(this.jabToggle ? 'jab' : 'jab2');
+          }
+          break;
+        }
+        if (inp.heavy) {
+          this.crouch = !!inp.crouch;
+          if (this.crouch) this.startMove('low');
+          else this.startMove('heavy');
+          break;
+        }
+        if (inp.surge && this.meter >= CFG.MAX_METER) {
+          world.spawnSurge(this);
+          this.state = 'idle';
+          this.stateT = 0;
+          break;
+        }
+        // walk
+        if (towardHeld || awayHeld) {
+          this.state = 'walk';
+          this.vx = this.facing * (towardHeld ? 1 : -1) * this.def.speed * 0.6;
+          this.walkPhase += 0.22;
+        } else {
+          this.state = 'idle';
+          this.vx = 0;
+        }
+        break;
+      }
+      case 'jump': {
+        this.blocking = false;
+        if (inp.jab && !this.airUsed) {
+          this.airUsed = true;
+          this.startMove('airJab');
+          break;
+        }
+        if (inp.heavy && !this.airUsed) {
+          this.airUsed = true;
+          this.startMove('airHeavy');
+          break;
+        }
+        if (towardHeld) this.vx = this.facing * this.def.speed * 0.7;
+        else if (awayHeld) this.vx = -this.facing * this.def.speed * 0.7;
+        else this.vx *= 0.94;
+        break;
+      }
+      case 'dash': {
+        this.vx = this.dashDir * CFG.DASH_SPEED;
+        this.dashT -= 1;
+        if (this.dashT % 3 === 0) world.fx.ghost(this);
+        world.fx.speedLine(this);
+        if (this.dashT <= 0) {
+          this.state = 'idle';
+          this.vx = 0;
+        }
+        break;
+      }
+      case 'attack': {
+        this.moveT += 1;
+        const m = this.move;
+        if (this.moveT >= m.startup + m.active + m.recovery) {
+          const wasAir = m.kind === 'air';
+          this.state = wasAir && this.airborne ? 'jump' : 'idle';
+          this.move = null;
+          this.moveKey = null;
+          this.stateT = 0;
+        }
+        break;
+      }
+      case 'hit': {
+        if (this.stateT >= this.hurtT) {
+          this.state = this.airborne ? 'jump' : 'idle';
+          this.stateT = 0;
+        }
+        break;
+      }
+      case 'ko':
+      case 'win':
+        break;
+      default:
+        this.state = 'idle';
+        break;
+    }
+
+    // Gravity + ground.
+    if (this.airborne || this.vy !== 0) {
+      this.vy += CFG.GRAVITY;
+      this.y += this.vy;
+      if (this.y >= CFG.GROUND) {
+        this.y = CFG.GROUND;
+        this.vy = 0;
+        if (this.airborne) {
+          this.airborne = false;
+          world.fx.dust(this.x, this.y, 8);
+          if (this.state === 'jump') {
+            this.state = 'idle';
+            this.stateT = 0;
+          }
+        }
+      }
+    }
+
+    // Horizontal motion + friction + arena bounds.
+    this.x += this.vx;
+    if (this.state !== 'dash') this.vx *= 0.82;
+    if (Math.abs(this.vx) < 0.08) this.vx = 0;
+    const minX = 70;
+    const maxX = CFG.W - 70;
+    if (this.x < minX) this.x = minX;
+    if (this.x > maxX) this.x = maxX;
+
+    // Body separation so fighters never overlap.
+    const push = (this.width + foe.width) / 2 - 14;
+    const dx = this.x - foe.x;
+    if (!this.ko && !foe.ko && Math.abs(dx) < push && Math.abs(this.y - foe.y) < 120) {
+      const shove = (push - Math.abs(dx)) / 2;
+      this.x += dx >= 0 ? shove : -shove;
+    }
+  }
 }

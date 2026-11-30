@@ -1,362 +1,364 @@
-// The match: rounds, timer, hit resolution, meter, combos, counter-hits,
-// Rage, projectiles, the CPU brain and the phase flow (intro, fight,
-// round end, match end). The world owns the rules; the renderer only
-// shows what happened here, and the effects only dress it up.
+// World: match flow, hit resolution, projectiles, CPU brain.
+// Phases: title -> intro -> fight -> roundEnd -> matchEnd.
+// The world owns the timer, rounds, combos, counter-hits and Rage.
 
-import {
-  ARENA, COMBO_WINDOW, COUNTER_MULT, CHIP_FRACTION, FIELD,
-  FIGHTERS, RAGE_HP, RAGE_MULT, ROUND_SECONDS, ROUNDS_TO_WIN, SURGE_COST,
-} from './config.js';
-import { createRandom } from './random.js';
-import { moveOf, SURGE_PROJECTILE } from './moves.js';
-import {
-  createFighter, resetFighter, fighterHurtBox, fighterAttackBox,
-  fighterIsBlocking, fighterStartAttack, fighterStep, fighterApplyHit,
-  fighterApplyBlock, fighterAddMeter, fighterSetKo, fighterSetWin,
-} from './fighter.js';
+import { CFG } from './config.js';
+import { MOVES, SURGE } from './moves.js';
+import { Fighter } from './fighter.js';
+import { RNG } from './random.js';
 
-const INTRO_FRAMES = 70;
-const ROUND_END_FRAMES = 150;
+const EMPTY_INPUT = {
+  left: false, right: false, jump: false, crouch: false,
+  jab: false, heavy: false, surge: false, dash: false,
+};
 
-export function createWorld(seed) {
-  const world = {
-    rng: createRandom(seed),
-    fighters: [createFighter(FIGHTERS.ember, 1), createFighter(FIGHTERS.frost, -1)],
-    projectiles: [],
-    round: 1,
-    timerFrames: ROUND_SECONDS * 60,
-    phase: 'intro',
-    phaseT: 0,
-    hitstop: 0,
-    winnerId: null,
-    roundWinnerId: null,
-    timeUp: false,
-    lastHit: null,
-  };
-  return world;
-}
-
-export function resetWorld(world) {
-  world.fighters[0].wins = 0;
-  world.fighters[1].wins = 0;
-  world.round = 1;
-  startRound(world);
-}
-
-export function startRound(world) {
-  const [a, b] = world.fighters;
-  resetFighter(a, FIGHTERS.ember.spawnX, 1);
-  resetFighter(b, FIGHTERS.frost.spawnX, -1);
-  a.meter = Math.min(a.meter, 100);
-  b.meter = Math.min(b.meter, 100);
-  world.projectiles = [];
-  world.timerFrames = ROUND_SECONDS * 60;
-  world.phase = 'intro';
-  world.phaseT = 0;
-  world.hitstop = 0;
-  world.roundWinnerId = null;
-  world.timeUp = false;
-  world.lastHit = null;
-}
-
-function boxesOverlap(a, b) {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
-
-function endRound(world, winner, loser, how, events) {
-  world.roundWinnerId = winner.def.id;
-  winner.wins += 1;
-  fighterSetWin(winner);
-  fighterSetKo(loser);
-  world.phase = 'roundEnd';
-  world.phaseT = 0;
-  world.projectiles = [];
-  events.push({ kind: 'ko', winner: winner.def.id, how, x: loser.x, y: loser.y - 160 });
-}
-
-function endRoundByTime(world, events) {
-  const [a, b] = world.fighters;
-  let winner = a;
-  let loser = b;
-  if (b.hp > a.hp || (b.hp === a.hp && b.meter > a.meter)) {
-    winner = b;
-    loser = a;
-  }
-  world.timeUp = true;
-  endRound(world, winner, loser, 'time', events);
-}
-
-/** Resolve one connecting strike (or projectile) against its defender. */
-function resolveHit(world, attacker, defender, move, events, projectile) {
-  const defenderMove = defender.attackId ? moveOf(defender.def.id, defender.attackId) : null;
-  const counter = defender.state === 'attack' && defenderMove
-    && defender.attackT < defenderMove.startup;
-  const blocking = fighterIsBlocking(defender)
-    && (move.height === 'mid' || (move.height === 'low' && defender.crouching));
-  const hx = (attacker.x + defender.x) / 2;
-  const hy = defender.y - defender.def.height * 0.55;
-
-  if (blocking) {
-    const chip = Math.max(1, Math.round(move.damage * CHIP_FRACTION));
-    fighterApplyBlock(defender, chip, 12);
-    fighterAddMeter(defender, 8);
-    fighterAddMeter(attacker, 3);
-    events.push({ kind: 'block', x: hx, y: hy, chip, defender: defender.def.id });
-    world.hitstop = 2;
-    if (defender.hp <= 0) endRound(world, attacker, defender, 'chip', events);
-    return;
+export class World {
+  constructor(seed, fx, audio) {
+    this.rng = new RNG(seed);
+    this.fx = fx;
+    this.audio = audio;
+    this.frame = 0;
+    this.phase = 'title';
+    this.phaseT = 0;
+    this.round = 1;
+    this.timer = CFG.ROUND_TIME * 60;
+    this.fighters = [
+      new Fighter(CFG.EMBER, 430, 1),
+      new Fighter(CFG.FROST, 850, -1),
+    ];
+    this.projectiles = [];
+    this.hitstop = 0;
+    this.slowmo = 0;
+    this.banner = null;
+    this.counterT = 0;
+    this.comboShow = 0;
+    this.comboShowT = 0;
+    this.comboAttacker = 0;
+    this.winner = null;
+    this.mode = 'cpu';
+    this.timeUp = false;
+    this.perfect = false;
+    this.roundWins = [0, 0];
   }
 
-  const mult = (attacker.rage ? RAGE_MULT : 1) * (counter ? COUNTER_MULT : 1);
-  const damage = Math.max(1, Math.round(move.damage * mult));
-  const stun = 6 + damage;
-  fighterApplyHit(defender, damage, attacker.facing, move.knock, stun);
-  fighterAddMeter(attacker, move.meterGain + (attacker.comboTimer > 0 ? 2 : 0));
-  fighterAddMeter(defender, Math.round(damage * 0.8));
-  attacker.combo = attacker.comboTimer > 0 ? attacker.combo + 1 : 1;
-  attacker.comboTimer = COMBO_WINDOW;
-  const heavy = move.id === 'heavy' || move.id === 'airHeavy';
-  events.push({
-    kind: 'hit', x: hx, y: hy, damage, move: move.id, counter, heavy,
-    attacker: attacker.def.id, defender: defender.def.id, projectile: !!projectile,
-  });
-  world.hitstop = move.hitstop + (counter ? 2 : 0);
-  world.lastHit = { x: hx, y: hy, damage, move: move.id, counter, heavy, frame: 0 };
-  if (defender.hp <= 0) endRound(world, attacker, defender, 'ko', events);
-}
-
-function spawnSurge(world, fighter, move, events) {
-  const spec = SURGE_PROJECTILE[fighter.def.id];
-  const px = fighter.x + fighter.facing * (fighter.def.halfWidth + 10);
-  world.projectiles.push({
-    owner: fighter.def.id,
-    kind: spec.kind,
-    x: px,
-    y: fighter.y + spec.yOff,
-    vx: fighter.facing * spec.speed,
-    w: spec.width,
-    h: spec.height,
-    damage: move.damage,
-    knock: move.knock,
-    move,
-    life: 180,
-  });
-  events.push({ kind: 'surge', x: px, y: fighter.y + spec.yOff, owner: fighter.def.id });
-}
-
-/**
- * One fixed step of the match. `inputs` holds one control object per
- * fighter: { move, jump, crouch, jab, heavy, low, surge, dash } where the
- * attack fields are edge-triggered. Events are appended to `events`.
- */
-export function worldStep(world, inputs, events) {
-  if (world.hitstop > 0) {
-    world.hitstop -= 1;
-    return;
+  get p1() {
+    return this.fighters[0];
   }
-  const [a, b] = world.fighters;
+  get p2() {
+    return this.fighters[1];
+  }
 
-  if (world.phase === 'intro') {
-    world.phaseT += 1;
-    if (world.phaseT >= INTRO_FRAMES) {
-      world.phase = 'fight';
-      world.phaseT = 0;
-      events.push({ kind: 'fight', round: world.round });
+  setBanner(text, sub, dur) {
+    this.banner = { text, sub: sub || '', t: 0, dur };
+  }
+
+  startMatch(mode) {
+    this.mode = mode || 'cpu';
+    this.round = 1;
+    this.roundWins = [0, 0];
+    this.fighters[0].wins = 0;
+    this.fighters[1].wins = 0;
+    this.startRound();
+  }
+
+  startRound() {
+    this.p1.reset(430, 1);
+    this.p2.reset(850, -1);
+    this.projectiles = [];
+    this.timer = CFG.ROUND_TIME * 60;
+    this.phase = 'intro';
+    this.phaseT = 0;
+    this.timeUp = false;
+    this.setBanner(`ROUND ${this.round}`, 'FIGHT!', 85);
+    this.audio.bell();
+  }
+
+  endRound(winnerIdx, reason) {
+    const winner = this.fighters[winnerIdx];
+    const loser = this.fighters[1 - winnerIdx];
+    this.roundWins[winnerIdx] += 1;
+    winner.wins = this.roundWins[winnerIdx];
+    this.winner = winner;
+    loser.ko = true;
+    loser.state = 'ko';
+    loser.stateT = 0;
+    loser.hp = 0;
+    winner.state = 'win';
+    winner.winPose = true;
+    winner.stateT = 0;
+    winner.vx = 0;
+    this.phase = 'roundEnd';
+    this.phaseT = 0;
+    this.slowmo = CFG.KO_SLOWMO;
+    const perfect = winner.perfect && reason !== 'time';
+    this.perfect = perfect;
+    this.setBanner(perfect ? 'K.O. — PERFECT!' : 'K.O.', '', 130);
+    this.fx.shake(14);
+    this.fx.burst(loser.x, loser.y - loser.height * 0.5, loser.id);
+    this.audio.ko();
+    if (this.roundWins[winnerIdx] >= CFG.ROUNDS_TO_WIN) {
+      this.phase = 'matchEnd';
+      this.phaseT = 0;
     }
-    return;
   }
-  if (world.phase === 'roundEnd') {
-    world.phaseT += 0.5;
-    if (world.phaseT >= ROUND_END_FRAMES) {
-      const winner = world.fighters.find((f) => f.def.id === world.roundWinnerId);
-      if (winner && winner.wins >= ROUNDS_TO_WIN) {
-        world.phase = 'matchEnd';
-        world.phaseT = 0;
-        world.winnerId = winner.def.id;
-        events.push({ kind: 'matchEnd', winner: winner.def.id });
+
+  spawnSurge(f) {
+    const s = SURGE[f.id];
+    f.meter = 0;
+    const dir = f.facing;
+    const y = s.height === 'low' ? CFG.GROUND - 42 : f.y - f.height * 0.55;
+    this.projectiles.push({
+      x: f.x + dir * 70,
+      y,
+      vx: dir * s.speed,
+      owner: f.id,
+      kind: f.id,
+      dmg: s.dmg,
+      radius: s.radius,
+      height: s.height,
+      life: 240,
+    });
+    this.fx.surgeFlash(f);
+    this.audio.surge();
+    this.setBanner('SURGE!', s.name, 50);
+  }
+
+  // --- CPU brain -------------------------------------------------------
+  cpuInput(me, foe) {
+    const inp = { ...EMPTY_INPUT };
+    const dist = Math.abs(foe.x - me.x);
+    const r = this.rng;
+    const toward = foe.x > me.x ? 'right' : 'left';
+    const away = foe.x > me.x ? 'left' : 'right';
+    const foeAttacking = foe.state === 'attack';
+    const foeRecovering =
+      foe.state === 'attack' && foe.move && foe.moveT > foe.move.startup + foe.move.active;
+
+    // Block when the foe winds up close.
+    if (foeAttacking && dist < 280 && r.f() < 0.55) {
+      inp[away] = true;
+      if (foe.move && foe.move.kind === 'low') inp.crouch = true;
+      return inp;
+    }
+    // Whiff punish: foe recovering and close -> step in and swing heavy.
+    if (foeRecovering && dist < 320 && r.f() < 0.6) {
+      inp[toward] = true;
+      if (dist < 200) inp.heavy = true;
+      return inp;
+    }
+    // Surge the moment the meter is full and the foe is at range.
+    if (me.meter >= CFG.MAX_METER && dist > 300 && dist < 720 && r.f() < 0.5) {
+      inp.surge = true;
+      return inp;
+    }
+    // Keep distance when hurt.
+    if (me.hp <= CFG.RAGE_HP && dist < 220 && r.f() < 0.6) {
+      inp[away] = true;
+      if (r.f() < 0.2) inp.jump = true;
+      return inp;
+    }
+    // Anti-air: foe above and close.
+    if (foe.airborne && foe.y < CFG.GROUND - 90 && dist < 200 && r.f() < 0.5) {
+      inp.jab = true;
+      return inp;
+    }
+    // Approach and fight.
+    if (dist > 190) {
+      inp[toward] = true;
+      if (dist > 420 && r.f() < 0.06) inp.dash = true;
+      if (dist > 300 && r.f() < 0.05) inp.jump = true;
+    } else if (r.f() < 0.55) {
+      if (r.f() < 0.45) inp.jab = true;
+      else if (r.f() < 0.6) inp.heavy = true;
+      else inp.crouch = true;
+    } else if (r.f() < 0.12) {
+      inp.crouch = true;
+      inp.jab = true; // low poke
+    }
+    // Occasional jump-in with an air attack.
+    if (dist > 200 && dist < 420 && r.f() < 0.04) {
+      inp.jump = true;
+      inp.heavy = true;
+    }
+    return inp;
+  }
+
+  // --- hit resolution --------------------------------------------------
+  resolveAttack(att, def) {
+    const box = att.attackBox();
+    if (!box) return;
+    const hb = def.hurtBox();
+    const overlap =
+      box.x0 < hb.x1 && box.x1 > hb.x0 && box.y0 < hb.y1 && box.y1 > hb.y0;
+    if (!overlap) return;
+    if (att.hasHit) return;
+    att.hasHit = true;
+    const m = att.move;
+    const counter =
+      def.state === 'attack' && def.move && def.moveT < def.move.startup;
+    let dmg = m.dmg;
+    if (att.rage) dmg = Math.round(dmg * CFG.RAGE_DMG);
+    if (counter) dmg = Math.round(dmg * CFG.COUNTER_DMG);
+    const cx = (Math.max(box.x0, hb.x0) + Math.min(box.x1, hb.x1)) / 2;
+    const cy = (box.y0 + box.y1) / 2;
+    const dir = att.facing;
+
+    if (def.blocksHeight(m.height)) {
+      const chip = Math.max(1, Math.round(dmg * CFG.CHIP));
+      def.takeChip(chip, m.knock, dir);
+      def.blocking = true;
+      att.meter = Math.min(CFG.MAX_METER, att.meter + 4);
+      this.fx.blockSpark(cx, cy, def.id);
+      this.fx.addFloat(cx, cy - 30, `-${chip}`, '#9fd8ff', 26);
+      this.hitstop = 2;
+      this.audio.block();
+      return;
+    }
+
+    def.takeHit(dmg, 12 + m.hitstop, m.knock, dir);
+    att.meter = Math.min(CFG.MAX_METER, att.meter + m.meter);
+    // Combo bookkeeping.
+    if (att.comboT > 0) att.combo += 1;
+    else att.combo = 1;
+    att.comboT = CFG.COMBO_WINDOW;
+    this.comboShow = att.combo;
+    this.comboShowT = 45;
+    this.comboAttacker = att === this.p1 ? 0 : 1;
+    if (counter) {
+      this.counterT = 55;
+      this.fx.ring(cx, cy);
+    }
+    this.fx.hitBurst(cx, cy, att.id, m.kind === 'heavy' || m.kind === 'air', counter);
+    this.fx.addFloat(cx, cy - 44, `-${dmg}`, counter ? '#ffd94d' : '#ffffff', counter ? 44 : 36);
+    this.fx.shake(counter ? 9 : m.kind === 'heavy' ? 7 : 4);
+    this.hitstop = counter ? m.hitstop + 3 : m.hitstop;
+    this.audio.hit(m.kind === 'heavy' || m.kind === 'air');
+  }
+
+  resolveProjectile(p, def) {
+    const hb = def.hurtBox();
+    const overlap =
+      p.x + p.radius > hb.x0 && p.x - p.radius < hb.x1 &&
+      p.y + p.radius > hb.y0 && p.y - p.radius < hb.y1;
+    if (!overlap) return false;
+    const att = p.owner === 'ember' ? this.p1 : this.p2;
+    if (def.blocksHeight(p.height)) {
+      const chip = Math.max(1, Math.round(p.dmg * CFG.CHIP));
+      def.takeChip(chip, 5, Math.sign(p.vx));
+      this.fx.blockSpark(p.x, p.y, def.id);
+      this.fx.addFloat(p.x, p.y - 40, `-${chip}`, '#9fd8ff', 26);
+      this.audio.block();
+      return true; // projectile dies on block
+    }
+    let dmg = p.dmg;
+    if (att.rage) dmg = Math.round(dmg * CFG.RAGE_DMG);
+    def.takeHit(dmg, 16, 8, Math.sign(p.vx));
+    att.meter = Math.min(CFG.MAX_METER, att.meter + 10);
+    this.fx.hitBurst(p.x, p.y, p.kind, true, false);
+    this.fx.addFloat(p.x, p.y - 50, `-${dmg}`, '#ffffff', 38);
+    this.fx.shake(8);
+    this.hitstop = 5;
+    this.audio.hit(true);
+    return true;
+  }
+
+  // --- main step ---------------------------------------------------------
+  step(raw1, raw2) {
+    this.frame += 1;
+    if (this.banner) {
+      this.banner.t += 1;
+      if (this.banner.t >= this.banner.dur) this.banner = null;
+    }
+    if (this.counterT > 0) this.counterT -= 1;
+    if (this.comboShowT > 0) this.comboShowT -= 1;
+
+    if (this.phase === 'title') {
+      this.fighters[0].update({ ...EMPTY_INPUT }, this.fighters[1], this);
+      this.fighters[1].update({ ...EMPTY_INPUT }, this.fighters[0], this);
+      this.fx.update();
+      return;
+    }
+
+    if (this.phase === 'intro') {
+      this.phaseT += 1;
+      this.fx.update();
+      if (this.phaseT >= 85) {
+        this.phase = 'fight';
+        this.phaseT = 0;
+      }
+      return;
+    }
+
+    if (this.phase === 'roundEnd' || this.phase === 'matchEnd') {
+      this.phaseT += 1;
+      if (this.slowmo > 0) {
+        this.slowmo -= 1;
+        if (this.frame % 2 === 0) this.fx.update();
+        return;
+      }
+      this.fx.update();
+      if (this.phase === 'roundEnd' && this.phaseT > 150) {
+        if (this.roundWins[0] >= CFG.ROUNDS_TO_WIN || this.roundWins[1] >= CFG.ROUNDS_TO_WIN) {
+          this.phase = 'matchEnd';
+          this.phaseT = 0;
+        } else {
+          this.round += 1;
+          this.startRound();
+        }
+      }
+      return;
+    }
+
+    // phase === 'fight'
+    if (this.hitstop > 0) {
+      this.hitstop -= 1;
+      this.fx.update();
+      return;
+    }
+
+    // Timer.
+    this.timer -= 1;
+    if (this.timer <= 0) {
+      this.timeUp = true;
+      const hp1 = this.p1.hp;
+      const hp2 = this.p2.hp;
+      if (hp1 === hp2) {
+        const m1 = this.p1.meter;
+        const m2 = this.p2.meter;
+        this.endRound(m1 >= m2 ? 0 : 1, 'time');
       } else {
-        world.round += 1;
-        startRound(world);
+        this.endRound(hp1 > hp2 ? 0 : 1, 'time');
+      }
+      return;
+    }
+
+    const inp1 = raw1 || EMPTY_INPUT;
+    const inp2 = this.mode === 'cpu' ? this.cpuInput(this.p2, this.p1) : raw2 || EMPTY_INPUT;
+    this.p1.update(inp1, this.p2, this);
+    this.p2.update(inp2, this.p1, this);
+
+    // Melee hits.
+    this.resolveAttack(this.p1, this.p2);
+    this.resolveAttack(this.p2, this.p1);
+
+    // Projectiles.
+    for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
+      const p = this.projectiles[i];
+      p.x += p.vx;
+      p.life -= 1;
+      const def = p.owner === 'ember' ? this.p2 : this.p1;
+      let dead = p.life <= 0 || p.x < -80 || p.x > CFG.W + 80;
+      if (!dead && def.hp > 0) dead = this.resolveProjectile(p, def);
+      if (dead) {
+        if (p.x > -80 && p.x < CFG.W + 80) this.fx.burst(p.x, p.y, p.kind);
+        this.projectiles.splice(i, 1);
       }
     }
-    return;
+
+    // KO check.
+    if (this.p1.hp <= 0 && this.phase === 'fight') this.endRound(1, 'ko');
+    else if (this.p2.hp <= 0 && this.phase === 'fight') this.endRound(0, 'ko');
+
+    this.fx.update();
   }
-  if (world.phase === 'matchEnd') {
-    world.phaseT += 1;
-    return;
-  }
-
-  // --- fight phase ---
-  world.timerFrames -= 1;
-  if (world.timerFrames <= 0) {
-    endRoundByTime(world, events);
-    return;
-  }
-
-  for (let i = 0; i < 2; i += 1) {
-    const f = world.fighters[i];
-    const foe = world.fighters[1 - i];
-    if (f.state === 'idle' || f.state === 'walk' || f.state === 'crouch') {
-      f.facing = foe.x >= f.x ? 1 : -1;
-    }
-  }
-
-  for (let i = 0; i < 2; i += 1) {
-    const f = world.fighters[i];
-    const inp = inputs[i];
-    if (!inp) continue;
-    if (inp.surge && f.meter >= SURGE_COST && f.grounded
-      && (f.state === 'idle' || f.state === 'walk' || f.state === 'crouch')) {
-      if (fighterStartAttack(f, 'surge')) f.meter -= SURGE_COST;
-    } else if (inp.low && f.grounded) {
-      fighterStartAttack(f, 'low');
-    } else if (inp.heavy) {
-      fighterStartAttack(f, f.grounded ? 'heavy' : 'airHeavy');
-    } else if (inp.jab) {
-      fighterStartAttack(f, f.grounded ? 'jab' : 'airJab');
-    }
-  }
-
-  for (let i = 0; i < 2; i += 1) {
-    fighterStep(world.fighters[i], inputs[i] || { move: 0 }, events);
-  }
-
-  // Surge projectiles are born the frame the cast reaches its active frame.
-  for (const f of world.fighters) {
-    if (f.state === 'attack' && f.attackId === 'surge') {
-      const move = moveOf(f.def.id, 'surge');
-      if (f.attackT === move.startup) spawnSurge(world, f, move, events);
-    }
-  }
-
-  // Melee collision: each attacker's swing against the other's body.
-  for (let i = 0; i < 2; i += 1) {
-    const atk = world.fighters[i];
-    const def = world.fighters[1 - i];
-    if (atk.state !== 'attack' || atk.attackConnected || !atk.attackId) continue;
-    const move = moveOf(atk.def.id, atk.attackId);
-    if (!move || move.kind !== 'strike') continue;
-    const box = fighterAttackBox(atk, move);
-    if (!box) continue;
-    if (boxesOverlap(box, fighterHurtBox(def))) {
-      atk.attackConnected = true;
-      resolveHit(world, atk, def, move, events, false);
-      if (world.phase !== 'fight') return;
-    }
-  }
-
-  // Projectiles fly, expire, and collide (blockable, like a slow strike).
-  for (let p = world.projectiles.length - 1; p >= 0; p -= 1) {
-    const pr = world.projectiles[p];
-    pr.x += pr.vx * (1 / 60);
-    pr.life -= 1;
-    const foe = world.fighters.find((f) => f.def.id !== pr.owner);
-    const box = { x: pr.x - pr.w / 2, y: pr.y - pr.h / 2, w: pr.w, h: pr.h };
-    let consumed = pr.life <= 0 || pr.x < ARENA.left - 80 || pr.x > ARENA.right + 80;
-    if (!consumed && foe && foe.state !== 'ko' && boxesOverlap(box, fighterHurtBox(foe))) {
-      resolveHit(world, world.fighters.find((f) => f.def.id === pr.owner), foe, pr.move, events, true);
-      consumed = true;
-    }
-    if (consumed) world.projectiles.splice(p, 1);
-    if (world.phase !== 'fight') return;
-  }
-
-  // Combo windows tick down; Rage ignites under a quarter of health.
-  for (const f of world.fighters) {
-    if (f.comboTimer > 0) {
-      f.comboTimer -= 1;
-      if (f.comboTimer === 0) f.combo = 0;
-    }
-    if (!f.rage && f.hp > 0 && f.hp <= RAGE_HP) {
-      f.rage = true;
-      events.push({ kind: 'rage', x: f.x, y: f.y - f.def.height, fighter: f.def.id });
-    }
-  }
-
-  // Bodies never overlap: push the pair apart when they crowd each other.
-  const gap = (a.def.halfWidth + b.def.halfWidth) * 0.85;
-  const dx = b.x - a.x;
-  if (Math.abs(dx) < gap && a.state !== 'ko' && b.state !== 'ko') {
-    const push = (gap - Math.abs(dx)) / 2;
-    const dir = dx >= 0 ? 1 : -1;
-    a.x = Math.max(ARENA.left, a.x - push * dir);
-    b.x = Math.min(ARENA.right, b.x + push * dir);
-  }
-}
-
-/** Force the match-end screen (used by the KO staged screenshot). */
-export function worldForceMatchEnd(world, winnerId) {
-  const winner = world.fighters.find((f) => f.def.id === winnerId);
-  const loser = world.fighters.find((f) => f.def.id !== winnerId);
-  winner.wins = ROUNDS_TO_WIN;
-  fighterSetWin(winner);
-  fighterSetKo(loser);
-  world.phase = 'matchEnd';
-  world.phaseT = 0;
-  world.winnerId = winnerId;
-  world.roundWinnerId = winnerId;
-  world.projectiles = [];
-}
-
-/** Seconds left on the round timer, rounded up for the HUD. */
-export function worldTimeLeft(world) {
-  return Math.max(0, Math.ceil(world.timerFrames / 60));
-}
-
-// ---------------------------------------------------------------------------
-// The CPU brain: a small plan-based opponent. It re-decides every few
-// frames, then plays its plan out: approach, retreat, block, jump in, or
-// one attack. It blocks when the foe winds up, punishes whiffed swings,
-// spends a full meter at once, and keeps its distance when hurt.
-// ---------------------------------------------------------------------------
-
-export function worldCpuInput(world, me, foe) {
-  const input = { move: 0, jump: false, crouch: false, jab: false, heavy: false, low: false, surge: false, dash: false };
-  me.cpuTimer -= 1;
-  if (me.cpuTimer <= 0 || !me.cpuPlan) {
-    const dist = Math.abs(foe.x - me.x);
-    const r = world.rng;
-    let plan;
-    if (me.meter >= SURGE_COST && dist < 520 && r.chance(0.55)) {
-      plan = { act: 'surge', t: 22 };
-    } else if (foe.state === 'attack' && foe.attackT < 12 && r.chance(0.5)) {
-      plan = { act: 'block', t: 20 };
-    } else if (me.hp <= RAGE_HP && r.chance(0.45)) {
-      plan = { act: 'retreat', t: 26 };
-    } else if (dist > 320) {
-      plan = r.chance(0.3) ? { act: 'jumpIn', t: 42 } : { act: 'approach', t: 26 };
-    } else if (dist > 185) {
-      plan = r.chance(0.35) ? { act: 'heavy', t: 18 } : { act: 'approach', t: 16 };
-    } else {
-      const roll = r.next();
-      if (roll < 0.38) plan = { act: 'jab', t: 14 };
-      else if (roll < 0.62) plan = { act: 'heavy', t: 20 };
-      else if (roll < 0.8) plan = { act: 'low', t: 16 };
-      else if (roll < 0.9) plan = { act: 'block', t: 18 };
-      else plan = { act: 'retreat', t: 20 };
-    }
-    me.cpuPlan = plan;
-    me.cpuTimer = plan.t + r.int(4, 14);
-    me.cpuEdge = true;
-  }
-
-  const toward = foe.x > me.x ? 1 : -1;
-  const plan = me.cpuPlan;
-  const first = me.cpuEdge;
-  me.cpuEdge = false;
-  if (plan.act === 'approach') input.move = toward;
-  else if (plan.act === 'retreat') input.move = -toward;
-  else if (plan.act === 'block') input.move = -toward;
-  else if (plan.act === 'jumpIn') {
-    input.move = toward;
-    if (first) input.jump = true;
-    // Once airborne and close, drop the air heavy on the way down.
-    if (!me.grounded && Math.abs(foe.x - me.x) < 260) input.heavy = true;
-  } else if (plan.act === 'jab' && first) input.jab = true;
-  else if (plan.act === 'heavy' && first) input.heavy = true;
-  else if (plan.act === 'low' && first) {
-    input.crouch = true;
-    input.low = true;
-  } else if (plan.act === 'surge' && first) input.surge = true;
-  return input;
 }

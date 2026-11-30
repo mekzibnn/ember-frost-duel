@@ -1,174 +1,117 @@
-// Boot and the game loop. Two ways to run: a live match (title screen,
-// fixed 1/60-second steps, keyboard + mouse, CPU or a second player), or
-// a staged screenshot (`?shot=fight|title|surge|ko&seed=N`) that stages a
-// frozen moment, paints it twice and raises `window.__shotReady`.
+// Main: boot, game loop, menu input, shot mode.
+// The game runs at a fixed 60 fps step. In shot mode (?shot=...)
+// the world is staged once, rendered frozen, and window.__shotReady
+// is set so a headless browser knows when to capture.
 
-import { FIELD, SHOT_SEED, STEP } from './config.js';
-import { createWorld, resetWorld, startRound, worldStep, worldCpuInput } from './world.js';
-import { createRenderer } from './render.js';
-import { createInput } from './input.js';
-import { createEffects } from './effects.js';
-import { createAudio } from './audio.js';
-import { stageShot } from './shots.js';
+import { CFG } from './config.js';
+import { RNG } from './random.js';
+import { Effects } from './effects.js';
+import { World } from './world.js';
+import { Input } from './input.js';
+import { AudioEngine } from './audio.js';
+import { drawWorld, TITLE_BTNS, END_BTNS } from './render.js';
+import { makeShotWorld } from './shots.js';
 
 const canvas = document.getElementById('game');
-const statusEl = document.getElementById('status');
+const ctx = canvas.getContext('2d');
+
 const params = new URLSearchParams(window.location.search);
 const shotName = params.get('shot');
-const seed = Number(params.get('seed') || SHOT_SEED);
+const shotSeed = Number(params.get('seed') || 11);
 
-const renderer = createRenderer(canvas);
-const audio = createAudio();
-const fx = createEffects();
-const world = createWorld(seed);
-startRound(world);
+const input = new Input();
+input.attach(canvas);
+const audio = new AudioEngine();
 
-let screen = 'title';
-let mode = 'cpu';
-let time = 0;
-
-function setStatus(text) {
-  if (statusEl) statusEl.textContent = text;
-}
-
-function startMatch() {
-  audio.ensure();
-  audio.setMusic(true);
-  resetWorld(world);
-  screen = 'fight';
-  setStatus(mode === 'cpu' ? 'Ember vs Frost — VS CPU' : 'Ember vs Frost — 2P Local');
-}
-
-function handleUi(input) {
-  if (input.takeUi('mute')) {
-    const muted = audio.toggleMute();
-    setStatus(muted ? 'Muted — press M to unmute' : 'Sound on');
-  }
-  if (input.takeUi('modeCpu') && screen === 'title') mode = 'cpu';
-  if (input.takeUi('mode2p') && screen === 'title') mode = '2p';
-  if (input.takeUi('confirm')) {
-    if (screen === 'title' || screen === 'matchEnd') startMatch();
-    else if (screen === 'pause') screen = 'fight';
-  }
-  if (input.takeUi('pause')) {
-    if (screen === 'fight') screen = 'pause';
-    else if (screen === 'pause') screen = 'fight';
-  }
-}
-
-function handleClicks(input) {
-  for (const click of input.takeClicks()) {
-    audio.ensure();
-    audio.click();
-    for (const btn of renderer.buttons()) {
-      if (click.x >= btn.x && click.x <= btn.x + btn.w && click.y >= btn.y && click.y <= btn.y + btn.h) {
-        if (btn.id === 'cpu') mode = 'cpu';
-        else if (btn.id === '2p') mode = '2p';
-        else if (btn.id === 'start' || btn.id === 'again') startMatch();
-      }
-    }
-  }
-}
-
-function feedEvents(events) {
-  for (const ev of events) {
-    const attacker = world.fighters.find((f) => f.def.id === ev.attacker);
-    const defender = world.fighters.find((f) => f.def.id === ev.defender);
-    if (ev.kind === 'hit') {
-      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.9 : 1.2, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
-      fx.addFloat(ev.x, ev.y - 78, `-${ev.damage}`, '#ffd28a', ev.counter ? 56 : 46);
-      if (ev.counter) {
-        fx.addFloat(ev.x, ev.y - 140, 'COUNTER!', '#ffe94a', 42);
-        audio.counter();
-      } else if (ev.heavy) {
-        audio.heavy();
-      } else {
-        audio.jab();
-      }
-      if (ev.heavy && attacker) {
-        fx.spawnTrail(
-          attacker.x + attacker.facing * 30, attacker.y - attacker.def.height * 0.5,
-          attacker.x + attacker.facing * (attacker.def.halfWidth + 110), attacker.y - attacker.def.height * 0.42,
-          attacker.def.glow, 13,
-        );
-      }
-    } else if (ev.kind === 'block') {
-      fx.spawnBlock(ev.x, ev.y);
-      if (ev.chip) fx.addFloat(ev.x, ev.y - 70, `-${ev.chip}`, '#9fdcff', 30);
-      audio.block();
-    } else if (ev.kind === 'surge') {
-      if (ev.owner === 'ember') audio.surgeFire();
-      else audio.surgeIce();
-    } else if (ev.kind === 'ko') {
-      audio.ko();
-      fx.spawnHit(ev.x, ev.y, 2.1, '#ff5a2a', false, true);
-    } else if (ev.kind === 'fight') {
-      audio.roundStart();
-    } else if (ev.kind === 'dash') {
-      fx.spawnDust(ev.x, FIELD.groundY, 8);
-      audio.dash();
-    } else if (ev.kind === 'land') {
-      fx.spawnDust(ev.x, FIELD.groundY, 6);
-      audio.land(ev.hard);
-    } else if (ev.kind === 'jump') {
-      audio.jump();
-    } else if (ev.kind === 'rage') {
-      fx.addFloat(ev.x, ev.y - 40, 'RAGE!', '#ff5a2a', 44);
-    }
-  }
-}
+let world;
+let shotMode = false;
 
 if (shotName) {
-  // Staged screenshot: freeze the staged moment, paint it twice so the
-  // trailing bars and particles settle, then signal the capturer on the
-  // next painted frame — a flag set mid-frame can be screenshotted
-  // before the canvas is presented.
-  const staged = stageShot(shotName, world, fx, worldStep);
-  screen = staged.screen;
-  time = staged.time;
-  renderer.draw({ world, fx, screen, time, mode: 'cpu' });
-  renderer.draw({ world, fx, screen, time, mode: 'cpu' });
-  setStatus(`Ember vs Frost — shot ${shotName} staged`);
-  requestAnimationFrame(() => {
-    window.__shotReady = true;
-  });
+  shotMode = true;
+  world = makeShotWorld(shotName, shotSeed, audio);
 } else {
-  const input = createInput(canvas);
-  setStatus('Ember vs Frost — Twin Duel. Press Enter or click START FIGHT.');
-  window.addEventListener('keydown', () => audio.ensure());
-  window.addEventListener('pointerdown', () => audio.ensure());
+  world = new World(11, new Effects(new RNG(11)), audio);
+  // Title screen: fighters pose at the sides, behind the panel.
+  world.fighters[0].x = 170;
+  world.fighters[1].x = 1110;
+}
 
-  let last = performance.now();
-  let acc = 0;
-  function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.25, (now - last) / 1000);
-    last = now;
-    acc += dt;
-    let steps = 0;
-    while (acc >= STEP && steps < 5) {
-      acc -= STEP;
-      steps += 1;
-      time += STEP;
-      input.tick();
-      handleUi(input);
-      handleClicks(input);
-      if (screen === 'fight') {
-        const inputs = input.snapshot();
-        if (mode === 'cpu' && world.phase === 'fight') {
-          inputs[1] = worldCpuInput(world, world.fighters[1], world.fighters[0]);
-        }
-        const events = [];
-        worldStep(world, inputs, events);
-        feedEvents(events);
-        fx.update(STEP);
-        if (world.phase === 'matchEnd') screen = 'matchEnd';
-      } else {
-        fx.update(STEP);
+let lastT = 0;
+let acc = 0;
+
+function step() {
+  input.frame += 1;
+  // pause / mute toggles
+  if (input.pausePressed) {
+    input.pausePressed = false;
+    if (world.phase === 'fight' || world.phase === 'roundEnd') {
+      world.paused = !world.paused;
+    }
+  }
+  if (input.mutePressed) {
+    input.mutePressed = false;
+    audio.setMuted(!audio.muted);
+  }
+  // A click during the fight is not a menu click; drop it so it
+  // cannot fire a button on the next title/end screen.
+  if (world.phase !== 'title' && world.phase !== 'matchEnd') input.consumeClick();
+  if (world.paused) return;
+
+  if (world.phase === 'title') {
+    const click = input.consumeClick();
+    if (click) {
+      audio.ensure();
+      audio.click();
+      if (input.inRect(click.x, click.y, TITLE_BTNS.vsCpu)) world.mode = 'cpu';
+      else if (input.inRect(click.x, click.y, TITLE_BTNS.local)) world.mode = '2p';
+      else if (input.inRect(click.x, click.y, TITLE_BTNS.start)) {
+        audio.startMusic();
+        world.startMatch(world.mode);
       }
     }
-    audio.update();
-    renderer.draw({ world, fx, screen, time, mode });
+    if (input.enterPressed) {
+      input.enterPressed = false;
+      audio.ensure();
+      audio.startMusic();
+      world.startMatch(world.mode);
+    }
+    if (input.keys.has('Digit1')) world.mode = 'cpu';
+    if (input.keys.has('Digit2')) world.mode = '2p';
+  } else if (world.phase === 'matchEnd') {
+    const click = input.consumeClick();
+    if (click && input.inRect(click.x, click.y, END_BTNS.again)) {
+      audio.click();
+      world.startMatch(world.mode);
+    }
+    if (input.enterPressed) {
+      input.enterPressed = false;
+      world.startMatch(world.mode);
+    }
   }
-  requestAnimationFrame(frame);
+
+  const p1 = input.poll(0);
+  const p2 = input.poll(1);
+  world.step(p1, p2);
+  audio.update();
 }
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (shotMode) {
+    // Frozen frame: render the staged world once per rAF so the
+    // canvas is definitely painted, then flag readiness.
+    drawWorld(ctx, world, world.frame);
+    if (!window.__shotReady) window.__shotReady = true;
+    return;
+  }
+  if (!lastT) lastT = now;
+  acc += Math.min(100, now - lastT);
+  lastT = now;
+  while (acc >= 1000 / 60) {
+    step();
+    acc -= 1000 / 60;
+  }
+  drawWorld(ctx, world, world.frame);
+}
+
+requestAnimationFrame(frame);

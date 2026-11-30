@@ -1,159 +1,193 @@
-// Deterministic staged screenshots: from a fresh seeded world, a small
-// scripted autopilot plays a fixed number of steps, the effects from the
-// events it produces are dressed up, and the frame is frozen exactly
-// where the brief wants it — a heavy connecting, a Surge detonating on a
-// guard, a KO, or the title screen. `stepWorld` is worldStep, handed in
-// so this file stays free of the match rules themselves.
+// Screenshot staging: each shot builds a fresh world, freezes one
+// exact frame, and adds frozen particles so the frame reads at a
+// glance. Deterministic: same seed, same frame, same pixels.
 
-import { FIELD } from './config.js';
-import { worldForceMatchEnd } from './world.js';
+import { CFG } from './config.js';
+import { RNG } from './random.js';
+import { Effects } from './effects.js';
+import { MOVES } from './moves.js';
+import { World } from './world.js';
 
-function neutral() {
-  return { move: 0, jump: false, crouch: false, jab: false, heavy: false, low: false, surge: false, dash: false };
+// A silent audio stub: staging never steps the world, so no sound
+// is ever played; the stub only satisfies the World constructor.
+const silentAudio = {
+  bell() {}, ko() {}, surge() {}, block() {}, hit() {},
+  jump() {}, dash() {}, click() {},
+};
+
+function freshWorld(seed) {
+  return new World(seed, new Effects(new RNG(seed)), silentAudio);
 }
 
-/** Translate world events into visible effects at the moment they happen. */
-function feedEvents(fx, world, events) {
-  for (const ev of events) {
-    const attacker = world.fighters.find((f) => f.def.id === ev.attacker);
-    if (ev.kind === 'hit') {
-      fx.spawnHit(ev.x, ev.y, ev.heavy ? 1.3 : 1.1, attacker ? attacker.def.glow : '#ffb03a', ev.counter, ev.heavy);
-      fx.addFloat(ev.x, ev.y - 78, `-${ev.damage}`, '#ffd28a', ev.counter ? 56 : 46);
-      if (ev.counter) fx.addFloat(ev.x, ev.y - 200, 'COUNTER!', '#ffe94a', 42);
-      if (ev.heavy && attacker) {
-        fx.spawnTrail(
-          attacker.x + attacker.facing * 30, attacker.y - attacker.def.height * 0.5,
-          attacker.x + attacker.facing * (attacker.def.halfWidth + 110), attacker.y - attacker.def.height * 0.42,
-          attacker.def.glow, 18,
-        );
-      }
-    } else if (ev.kind === 'block') {
-      fx.spawnBlock(ev.x, ev.y);
-      if (ev.chip) fx.addFloat(ev.x, ev.y - 70, `-${ev.chip}`, '#9fdcff', 30);
-    } else if (ev.kind === 'dash' || ev.kind === 'land') {
-      // The KO shot stages its own burst after repositioning the pair,
-      // so a 'ko' event here adds nothing.
-      fx.spawnDust(ev.x, FIELD.groundY, ev.kind === 'dash' ? 8 : 6);
-    }
-  }
-}
-
-export function stageShot(name, world, fx, stepWorld) {
-  const [ember, frost] = world.fighters;
-  const events = [];
-
-  // Drive the world with a per-frame input function until `stopWhen` says
-  // the frozen moment has arrived (or the frame budget runs out).
-  function drive(maxFrames, inputFn, stopWhen) {
-    for (let frame = 0; frame < maxFrames; frame += 1) {
-      events.length = 0;
-      stepWorld(world, inputFn(frame), events);
-      feedEvents(fx, world, events);
-      if (stopWhen && stopWhen(frame, events)) return frame;
-    }
-    return -1;
-  }
-
-  if (name === 'title') {
-    return { screen: 'title', time: 2.2 };
-  }
-
-  if (name === 'fight') {
-    // Close range, round 1, three seconds in: Ember jumps in and drops
-    // a Falling Cleave (air heavy) on Frost, who already ate two jabs
-    // (combo 2, 62 HP left) and is winding up a heavy of his own.
-    // Ember's blow lands first, mid-startup, so the frozen frame is an
-    // airborne COUNTER! heavy — feet off the floor, both silhouettes
-    // fully clear of the spark at the contact point.
-    world.phase = 'fight';
-    world.phaseT = 0;
-    world.timerFrames = 57 * 60;
-    world.round = 1;
-    ember.x = 510;
-    frost.x = 760;
-    ember.hp = 100;
-    frost.hp = 62;
-    ember.combo = 2;
-    ember.comboTimer = 50;
-    ember.meter = 34;
-    frost.meter = 41;
-    drive(90, (frame) => {
-      const p1 = neutral();
-      if (frame === 0) { p1.jump = true; p1.move = 1; }
-      else if (frame < 4) { p1.move = 1; }
-      else if (frame === 4) { p1.heavy = true; }
-      const p2 = neutral();
-      if (frame === 0) p2.heavy = true;
-      return [p1, p2];
-    }, (_frame, evs) => evs.some((e) => e.kind === 'hit' && e.move === 'airHeavy'));
-    return { screen: 'fight', time: 3.0 };
-  }
-
-  if (name === 'surge') {
-    // Ember casts at full meter; the fireball crosses the arena and is
-    // frozen a blink before it detonates on Frost's raised guard, so the
-    // ball itself is still in the frame when the burst goes off.
-    world.phase = 'fight';
-    world.phaseT = 0;
-    world.timerFrames = 55 * 60;
-    world.round = 1;
-    ember.x = 520;
-    frost.x = 860;
-    // Ember is deep in Rage (20 HP): aura, RAGE tag and edge pulse all
-    // show while he throws the Surge, so the shot proves the system.
-    ember.hp = 20;
-    frost.hp = 88;
-    ember.meter = 100;
-    frost.meter = 22;
-    drive(160, (frame) => {
-      const p1 = neutral();
-      if (frame === 0) p1.surge = true;
-      const p2 = neutral();
-      p2.move = 1; // Frost holds away: a standing block.
-      return [p1, p2];
-    }, () => {
-      const pr = world.projectiles[0];
-      return !!pr && pr.x + pr.w / 2 >= frost.x - frost.def.halfWidth - 70;
+function stageFight(w) {
+  const [f1, f2] = w.fighters;
+  w.phase = 'fight';
+  w.frame = 240;
+  w.round = 1;
+  w.timer = 52 * 60;
+  f1.x = 580;
+  f1.y = 540;
+  f1.facing = 1;
+  f1.airborne = true;
+  f1.vy = 2;
+  f1.state = 'attack';
+  f1.moveKey = 'airHeavy';
+  f1.move = MOVES.ember.airHeavy;
+  f1.moveT = MOVES.ember.airHeavy.startup + 1;
+  f1.hasHit = true;
+  f1.hp = 100;
+  f1.meter = 95;
+  f2.x = 830;
+  f2.y = CFG.GROUND;
+  f2.facing = -1;
+  f2.state = 'idle';
+  f2.blocking = true;
+  f2.crouch = false;
+  f2.hp = 82;
+  f2.meter = 60;
+  w.comboShow = 3;
+  w.comboShowT = 40;
+  w.comboAttacker = 0;
+  w.counterT = 40;
+  // Impact moment: big burst + ring + fire debris at the hit point.
+  // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
+  const ix = 775;
+  const iy = 420;
+  w.fx.hitBurst(ix, iy, 'ember', true, true);
+  for (let i = 0; i < 14; i += 1) {
+    const a = (i / 14) * Math.PI * 2;
+    w.fx.addParticle({
+      x: ix, y: iy,
+      vx: Math.cos(a) * (3 + (i % 4)),
+      vy: Math.sin(a) * (3 + (i % 3)) - 2,
+      life: 26, size: 5 + (i % 3) * 2,
+      color: i % 2 === 0 ? '#ff7a2a' : '#ffd94d',
+      grav: 0.15, shape: 'debris',
+      rot: (i * 0.7) % 6.28, vr: 0.2,
     });
-    // No impact burst: the ball is still mid-flight, so it stays the
-    // single biggest light in the frame while Frost raises his guard.
-    const pr = world.projectiles[0];
-    const ballX = pr ? pr.x : ember.x + 180;
-    const ballY = pr ? pr.y : FIELD.groundY - 215;
-    fx.addFloat(ballX, ballY - 150, 'SURGE!', '#ffd28a', 52);
-    return { screen: 'fight', time: 3.0 };
   }
-
-  if (name === 'ko') {
-    // Round 2, Frost on 10 HP: one more Ember heavy ends the match.
-    // After the fall the pair is pulled apart for the match-end screen,
-    // so the winner stands clear of the button and the burst.
-    world.phase = 'fight';
-    world.phaseT = 0;
-    world.timerFrames = 40 * 60;
-    world.round = 2;
-    ember.wins = 1;
-    frost.wins = 0;
-    ember.x = 560;
-    frost.x = 700;
-    ember.hp = 100;
-    frost.hp = 10;
-    ember.meter = 58;
-    frost.meter = 30;
-    drive(90, (frame) => {
-      const p1 = neutral();
-      if (frame === 0) p1.heavy = true;
-      return [p1, neutral()];
-    }, (_frame, evs) => evs.some((e) => e.kind === 'ko'));
-    worldForceMatchEnd(world, 'ember');
-    ember.x = 430;
-    // A fallen body stretches about 500 px to the right of its origin,
-    // so Frost parks at 720: head well inside the right edge.
-    frost.x = 720;
-    fx.spawnHit(frost.x + 250, FIELD.groundY - 100, 1.4, '#ff5a2a', false, true);
-    fx.spawnDust(frost.x + 150, FIELD.groundY, 14);
-    return { screen: 'matchEnd', time: 4.0 };
+  // Ice shards bursting off Frost's guard.
+  w.fx.burst(800, 420, 'frost');
+  // Dust at Frost's feet, ember trail behind Ember.
+  w.fx.dust(830, CFG.GROUND, 8);
+  w.fx.dust(800, CFG.GROUND, 6);
+  for (let i = 0; i < 10; i += 1) {
+    w.fx.addParticle({
+      x: 540 - i * 9, y: 540 + i * 4,
+      vx: -1 - i * 0.2, vy: -0.5, life: 20,
+      size: 4 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffb347',
+      grav: 0, shape: 'spark',
+    });
   }
+  w.fx.addFloat(ix, iy - 46, '-18', '#ff5a2a', 44);
+  w.fx.speedLine(f1);
+  return w;
+}
 
-  return { screen: 'title', time: 0 };
+function stageTitle(w) {
+  w.phase = 'title';
+  w.frame = 240;
+  w.mode = 'cpu';
+  const [f1, f2] = w.fighters;
+  f1.x = 170;
+  f1.y = CFG.GROUND;
+  f1.facing = 1;
+  f1.state = 'idle';
+  f2.x = 1110;
+  f2.y = CFG.GROUND;
+  f2.facing = -1;
+  f2.state = 'idle';
+  return w;
+}
+
+function stageSurge(w) {
+  const [f1, f2] = w.fighters;
+  w.phase = 'fight';
+  w.frame = 300;
+  w.round = 2;
+  w.roundWins = [1, 0];
+  w.timer = 34 * 60;
+  f1.x = 420;
+  f1.y = CFG.GROUND;
+  f1.facing = 1;
+  f1.state = 'idle';
+  f1.hp = 20;
+  f1.meter = 100;
+  f1.rage = true;
+  f2.x = 880;
+  f2.y = CFG.GROUND;
+  f2.facing = -1;
+  f2.state = 'idle';
+  f2.blocking = true;
+  f2.hp = 80;
+  f2.meter = 40;
+  w.projectiles.push({
+    kind: 'ember', x: 690, y: 470, vx: 9, vy: 0, radius: 40, owner: 'ember', dmg: 16,
+  });
+  w.banner = { text: 'SURGE!', sub: '', t: 20, dur: 90 };
+  // Ember trail behind the fireball + guard sparks on Frost.
+  for (let i = 0; i < 12; i += 1) {
+    w.fx.addParticle({
+      x: 660 - i * 12, y: 470 + ((i * 7) % 20) - 10,
+      vx: -2, vy: -0.6, life: 18,
+      size: 5 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffd94d',
+      grav: 0, shape: 'spark',
+    });
+  }
+  w.fx.blockSpark(838, 460, 'frost');
+  w.fx.burst(838, 480, 'frost');
+  w.fx.dust(880, CFG.GROUND, 6);
+  return w;
+}
+
+function stageKO(w) {
+  const [f1, f2] = w.fighters;
+  w.phase = 'matchEnd';
+  w.frame = 360;
+  w.round = 3;
+  w.roundWins = [2, 0];
+  w.timer = 12 * 60;
+  w.winner = f1;
+  w.perfect = true;
+  f1.x = 480;
+  f1.y = CFG.GROUND;
+  f1.facing = 1;
+  f1.state = 'win';
+  f1.hp = 100;
+  f1.meter = 100;
+  f1.rage = true;
+  f2.x = 900;
+  f2.y = CFG.GROUND;
+  f2.facing = -1;
+  f2.state = 'ko';
+  f2.ko = true;
+  f2.hp = 0;
+  f2.meter = 30;
+  // Embers drifting up around the winner, ice burst where Frost fell.
+  for (let i = 0; i < 16; i += 1) {
+    w.fx.addParticle({
+      x: 420 + (i * 53) % 220, y: 560 - (i * 29) % 260,
+      vx: 0.4, vy: -1.2 - (i % 3) * 0.4, life: 40,
+      size: 4 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffd94d',
+      grav: 0, shape: 'spark',
+    });
+  }
+  w.fx.burst(880, 560, 'frost');
+  w.fx.dust(900, CFG.GROUND, 8);
+  w.fx.ring(900, 560);
+  return w;
+}
+
+export function applyShot(world, name, seed) {
+  if (name === 'fight') return stageFight(world);
+  if (name === 'title') return stageTitle(world);
+  if (name === 'surge') return stageSurge(world);
+  if (name === 'ko') return stageKO(world);
+  return stageFight(world);
+}
+
+export function makeShotWorld(name, seed, audio) {
+  const w = freshWorld(seed || 11);
+  if (audio) w.audio = audio;
+  return applyShot(w, name, seed || 11);
 }
