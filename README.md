@@ -70,7 +70,7 @@ and open http://localhost:8080. Screenshots are deterministic:
 
 The four staged shots in `screenshots/` (cover first):
 
-- `1-fight.jpg` — Ember's airborne Falling Cleave, counter-hit, `-18`.
+- `1-fight.jpg` — Gale's Storm Dive, counter-hit, `-15` — Chain Scythe over the burst vs Boulder.
 - `2-title.jpg` — character select: 4 fighters, mode row (VS CPU / TRAINING / 2P LOCAL), training frame-data line, controls — over the shrine stage.
 - `3-surge.jpg` — Gale's Rage Surge Tempest Bolt flying at Frost.
 - `4-ko.jpg` — match end: Ember wins, Frost down, `PERFECT!`.
