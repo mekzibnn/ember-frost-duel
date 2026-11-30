@@ -68,6 +68,10 @@ function stageFight(w) {
   // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
   const ix = 770;
   const iy = 450;
+  // The katana is redrawn OVER the burst at render time (world.bladeOver,
+  // see drawWorld): the front FX layer sits above the fighters, so without
+  // it the blade vanished inside the sparkle ball at the contact point.
+  w.bladeOver = true;
   w.fx.hitBurst(ix, iy, 'ember', true, true);
   for (let i = 0; i < 14; i += 1) {
     const a = (i / 14) * Math.PI * 2;

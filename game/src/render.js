@@ -1540,6 +1540,26 @@ export function drawWorld(ctx, world, t) {
   }
   // impact rings, particles, floating numbers
   fx.drawFront(ctx);
+  // Cover only: redraw Ember's katana OVER the impact burst. The front
+  // FX layer above is drawn on top of the fighters, so in the cover the
+  // burst swallowed the blade at the contact point and the slash read as
+  // a confetti ball. The re-draw uses the exact same pose and transform
+  // as drawEmber, so the blade lands pixel-identical — just on top of
+  // the burst, crossing Frost's chest. Live play is untouched (the flag
+  // is only set by the cover staging in shots.js).
+  if (world.bladeOver) {
+    const f1 = world.fighters[0];
+    const p = poseFor(f1, t);
+    ctx.save();
+    ctx.translate(f1.x, f1.y);
+    ctx.scale(f1.facing, 1);
+    ctx.rotate(p.lean * 0.35);
+    ctx.translate(0, p.bob * 0.4);
+    const shoY = -268 + p.drop;
+    const handF = handPos({ x: 14, y: shoY + 10 }, p.armF, 78);
+    drawKatana(ctx, handF.x, handF.y, p.weapon, 150, t);
+    ctx.restore();
+  }
   ctx.restore();
 
   if (world.phase === 'title') {
