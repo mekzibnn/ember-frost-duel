@@ -112,8 +112,8 @@ function textOutlined(ctx, txt, x, y, size, fill, outline, align, weight) {
 function poseFor(f, t) {
   const p = {
     lean: 0.06, drop: 0, bob: 0,
-    legF: { kx: 26, ky: -96, ax: 20, ay: -26 },
-    legB: { kx: -30, ky: -96, ax: -24, ay: -26 },
+    legF: { kx: 26, ky: -96, ax: 26, ay: -26 },
+    legB: { kx: -30, ky: -96, ax: -30, ay: -26 },
     armF: -0.3, armB: 0.95, weapon: 0.85,
     headTilt: 0, guard: false, swing: 0, tuck: 0,
   };
@@ -159,7 +159,7 @@ function poseFor(f, t) {
       p.swing = act ? 1 : 0;
     } else if (air) {
       p.tuck = 0.8;
-      p.lean = 0.38;
+      p.lean = 0.5;
       p.legF = { kx: 34, ky: -72, ax: 30, ay: -58 };
       p.legB = { kx: -28, ky: -78, ax: -18, ay: -62 };
       p.armF = wind ? -1.3 : 0.5;
@@ -376,6 +376,22 @@ function drawEmber(ctx, f, t, p, alpha) {
   rr(ctx, p.legB.ax - 16, p.legB.ay - 8, 30, 14, 5);
   ctx.fill();
 
+  // trailing sash: a long ribbon streaming behind — the slim, fast silhouette
+  const sway = Math.sin(t * 0.22 + f.idleSeed * 5) * 10;
+  ctx.strokeStyle = D.sash;
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-28, hipY - 8);
+  ctx.quadraticCurveTo(-70, hipY - 26 + sway, -104, hipY - 6 + sway);
+  ctx.stroke();
+  ctx.strokeStyle = '#e8481f';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-28, hipY - 2);
+  ctx.quadraticCurveTo(-64, hipY - 12 + sway, -92, hipY + 8 + sway);
+  ctx.stroke();
+
   // --- robe: layered, shaded ---
   const robeGrad = ctx.createLinearGradient(-46, 0, 46, 0);
   robeGrad.addColorStop(0, D.robe[0]);
@@ -419,6 +435,15 @@ function drawEmber(ctx, f, t, p, alpha) {
   ctx.moveTo(2, shoY + 44);
   ctx.quadraticCurveTo(0, shoY + 92, 4, hipY + 20);
   ctx.stroke();
+  // chest panel: a lighter front panel down the robe — breaks the tube read
+  ctx.fillStyle = D.robeInner[2];
+  ctx.beginPath();
+  ctx.moveTo(2, shoY + 12);
+  ctx.quadraticCurveTo(20, shoY + 60, 16, hipY - 16);
+  ctx.lineTo(-2, hipY - 16);
+  ctx.quadraticCurveTo(-6, shoY + 60, 2, shoY + 12);
+  ctx.closePath();
+  ctx.fill();
   // chest highlight: front of the robe catches the sun
   ctx.fillStyle = 'rgba(255, 138, 77, 0.25)';
   ctx.beginPath();
@@ -472,42 +497,52 @@ function drawEmber(ctx, f, t, p, alpha) {
   // hair: dark cap + topknot
   ctx.fillStyle = D.hair;
   ctx.beginPath();
-  ctx.arc(hx, hy, 24, Math.PI * 0.95, Math.PI * 2.05);
-  ctx.quadraticCurveTo(hx + 24, hy + 6, hx + 10, hy + 2);
-  ctx.quadraticCurveTo(hx - 8, hy + 10, hx - 22, hy + 2);
+  ctx.arc(hx, hy, 27, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.quadraticCurveTo(hx + 27, hy + 6, hx + 10, hy + 2);
+  ctx.quadraticCurveTo(hx - 8, hy + 10, hx - 25, hy + 2);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
   ctx.arc(hx - 4, hy - 24, 8, 0, TAU);
   ctx.fill();
-  // face — bigger head, two sharp eyes, a mouth that reacts
+  // face — jawed head (wide cranium, tapered chin), not a ball
   ctx.fillStyle = D.skin[1];
   ctx.beginPath();
-  ctx.arc(hx, hy, 24, 0, TAU);
+  ctx.moveTo(hx - 21, hy - 8);
+  ctx.quadraticCurveTo(hx - 23, hy - 25, hx, hy - 26);
+  ctx.quadraticCurveTo(hx + 23, hy - 25, hx + 21, hy - 8);
+  ctx.quadraticCurveTo(hx + 18, hy + 14, hx + 6, hy + 24);
+  ctx.quadraticCurveTo(hx, hy + 27, hx - 6, hy + 24);
+  ctx.quadraticCurveTo(hx - 18, hy + 14, hx - 21, hy - 8);
+  ctx.closePath();
   ctx.fill();
   ctx.fillStyle = 'rgba(255, 224, 176, 0.7)';
   ctx.beginPath();
-  ctx.arc(hx + 7, hy - 4, 13, 0, TAU);
+  ctx.ellipse(hx + 7, hy - 4, 12, 13, 0, 0, TAU);
   ctx.fill();
   // sharp eyes + brows (glow when hit / rage)
   const eyeGlow = f.rage || f.state === 'hit';
   ctx.save();
   ctx.translate(hx, hy);
   ctx.rotate(p.headTilt);
-  // near eye (big, angled) + far eye (smaller)
+  // eyes with white sclera + dark pupil — readable at thumbnail size
+  ctx.fillStyle = '#fff8ea';
+  ctx.beginPath();
+  ctx.ellipse(9, -3, 6.5, 4.5, 0, 0, TAU);
+  ctx.ellipse(-3, -4, 4.5, 3.4, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = eyeGlow ? '#ffdf6b' : '#241812';
+  ctx.beginPath();
+  ctx.arc(10, -3, 2.8, 0, TAU);
+  ctx.arc(-2, -4, 2.1, 0, TAU);
+  ctx.fill();
+  // upper lash line, angled: determined look
   ctx.strokeStyle = '#1c1210';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(2, -4);
-  ctx.lineTo(16, -7);
+  ctx.moveTo(2, -8);
+  ctx.lineTo(16, -10);
   ctx.stroke();
-  ctx.fillStyle = eyeGlow ? '#ffdf6b' : '#241812';
-  ctx.beginPath();
-  ctx.ellipse(9, -3, 5.5, eyeGlow ? 4 : 3, 0, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(-3, -4, 3.6, eyeGlow ? 3 : 2.2, 0, 0, TAU);
-  ctx.fill();
   if (eyeGlow) {
     ctx.fillStyle = 'rgba(255, 223, 107, 0.45)';
     ctx.beginPath();
@@ -672,6 +707,28 @@ function drawFrost(ctx, f, t, p, alpha) {
     ctx.arc(fx, shoY - 2, 7, 0, TAU);
     ctx.fill();
   }
+  // pauldrons: big round shoulder plates — the wide, square silhouette
+  for (const px of [-34, 36]) {
+    const pg = ctx.createLinearGradient(px - 22, shoY - 10, px + 22, shoY + 30);
+    pg.addColorStop(0, D.helm[2]);
+    pg.addColorStop(0.5, D.helm[1]);
+    pg.addColorStop(1, D.helm[0]);
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.arc(px, shoY + 10, 24, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8,18,32,0.6)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // spike on top of the pauldron
+    ctx.fillStyle = '#e8f4ff';
+    ctx.beginPath();
+    ctx.moveTo(px - 6, shoY - 12);
+    ctx.lineTo(px, shoY - 26);
+    ctx.lineTo(px + 6, shoY - 12);
+    ctx.closePath();
+    ctx.fill();
+  }
   // belt
   ctx.fillStyle = '#0d1f33';
   ctx.fillRect(-50, hipY - 10, 104, 15);
@@ -701,14 +758,14 @@ function drawFrost(ctx, f, t, p, alpha) {
   ctx.fillStyle = '#e8f4ff';
   ctx.beginPath();
   ctx.moveTo(hx - 16, hy - 12);
-  ctx.quadraticCurveTo(hx - 34, hy - 30, hx - 30, hy - 44);
-  ctx.quadraticCurveTo(hx - 18, hy - 30, hx - 8, hy - 16);
+  ctx.quadraticCurveTo(hx - 38, hy - 32, hx - 34, hy - 50);
+  ctx.quadraticCurveTo(hx - 18, hy - 32, hx - 8, hy - 16);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
   ctx.moveTo(hx + 20, hy - 12);
-  ctx.quadraticCurveTo(hx + 36, hy - 28, hx + 32, hy - 42);
-  ctx.quadraticCurveTo(hx + 20, hy - 30, hx + 12, hy - 16);
+  ctx.quadraticCurveTo(hx + 40, hy - 30, hx + 36, hy - 48);
+  ctx.quadraticCurveTo(hx + 20, hy - 32, hx + 12, hy - 16);
   ctx.closePath();
   ctx.fill();
   // helm dome
@@ -726,20 +783,29 @@ function drawFrost(ctx, f, t, p, alpha) {
   ctx.strokeStyle = 'rgba(8,18,32,0.6)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
-  // face (pale, under helm)
+  // face (pale, under helm) — wide, square jaw, not a ball
   ctx.fillStyle = D.skin[1];
   ctx.beginPath();
-  ctx.arc(hx + 2, hy + 10, 19, 0, TAU);
+  ctx.moveTo(hx - 15, hy + 2);
+  ctx.quadraticCurveTo(hx - 17, hy + 16, hx - 8, hy + 26);
+  ctx.quadraticCurveTo(hx + 2, hy + 30, hx + 12, hy + 26);
+  ctx.quadraticCurveTo(hx + 19, hy + 16, hx + 17, hy + 2);
+  ctx.closePath();
   ctx.fill();
   // glowing blue eyes
   const eyeGlow = f.rage || f.state === 'hit';
   ctx.save();
   ctx.translate(hx + 8, hy + 8);
   ctx.rotate(p.headTilt);
+  ctx.fillStyle = '#e8fbff';
+  ctx.beginPath();
+  ctx.ellipse(2, 0, 7.5, 5, 0, 0, TAU);
+  ctx.ellipse(14, 0, 7.5, 5, 0, 0, TAU);
+  ctx.fill();
   ctx.fillStyle = eyeGlow ? '#bffbff' : D.eye;
   ctx.beginPath();
-  ctx.ellipse(2, 0, 6.5, eyeGlow ? 4.5 : 3.4, 0, 0, TAU);
-  ctx.ellipse(14, 0, 6.5, eyeGlow ? 4.5 : 3.4, 0, 0, TAU);
+  ctx.arc(3, 0, 3.2, 0, TAU);
+  ctx.arc(15, 0, 3.2, 0, TAU);
   ctx.fill();
   if (eyeGlow) {
     ctx.fillStyle = 'rgba(127, 231, 255, 0.45)';
@@ -1128,6 +1194,26 @@ export function drawHUD(ctx, world) {
   textOutlined(ctx, String(Math.max(0, Math.ceil(world.timer / 60))), 640, 48, 32, '#ffffff', '#160a08');
   ctx.restore();
   textOutlined(ctx, `ROUND ${world.round}`, 640, 100, 16, '#f5e9d0', '#160a08');
+  // Live frame data of P1's last move — visible in every fight shot,
+  // not just training: the system's depth, shown as numbers.
+  if (world.lastMove && world.phase === 'fight') {
+    const lm = world.lastMove;
+    const res = lm.result === 'WHIFF'
+      ? 'WHIFF'
+      : `${lm.result} ${lm.adv >= 0 ? '+' : ''}${lm.adv}f`;
+    const line = `${lm.name} — ${lm.startup}f / ${lm.active}f / ${lm.recovery}f  •  ${lm.dmg} dmg  •  ${res}`;
+    ctx.save();
+    ctx.font = '700 15px system-ui, sans-serif';
+    const tw = ctx.measureText(line).width;
+    ctx.fillStyle = 'rgba(22,10,18,0.85)';
+    rr(ctx, 640 - tw / 2 - 14, 112, tw + 28, 26, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd94d';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    textOutlined(ctx, line, 640, 125, 15, '#ffd94d', '#160a08');
+    ctx.restore();
+  }
   // Training mode: tag + live frame-data panel for P1's last move.
   if (world.mode === 'training') {
     textOutlined(ctx, 'TRAINING', 640, 122, 18, '#8ef2ff', '#160a08');
@@ -1352,6 +1438,16 @@ export function drawWorld(ctx, world, t) {
   const off = fx.shakeOffset();
   ctx.save();
   ctx.translate(off.x, off.y);
+  // Close-up zoom for the cover shot: fighters fill the frame.
+  // HUD is drawn outside this transform, so it stays screen-sized.
+  if (world.zoom) {
+    const z = world.zoom;
+    const cx = world.zoomCX || 715;
+    const cy = world.zoomCY || 500;
+    ctx.translate(cx, cy);
+    ctx.scale(z, z);
+    ctx.translate(-cx, -cy);
+  }
   drawStage(ctx, t);
   // speed lines + dash ghosts, under the fighters
   fx.drawBack(ctx, (g) => {

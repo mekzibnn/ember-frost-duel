@@ -26,7 +26,7 @@ function stageFight(w) {
   w.round = 1;
   w.timer = 52 * 60;
   f1.x = 600;
-  f1.y = 540;
+  f1.y = 590;
   f1.facing = 1;
   f1.airborne = true;
   f1.vy = 2;
@@ -49,12 +49,21 @@ function stageFight(w) {
   w.comboShowT = 40;
   w.comboAttacker = 0;
   w.counterT = 40;
+  // Frame data of the finishing move, shown under the timer.
+  w.lastMove = {
+    name: 'Falling Cleave', startup: 6, active: 5, recovery: 14,
+    dmg: 14, result: 'COUNTER HIT', adv: 8,
+  };
+  // Close-up: fighters fill the frame.
+  w.zoom = 1.28;
+  w.zoomCX = 715;
+  w.zoomCY = 500;
   // Impact moment: big burst + ring + fire debris at Frost's chest,
-  // just below the katana-hammer contact — the weapons stay visible
+  // BELOW the katana tip — the blade and the contact stay visible
   // above the burst instead of drowning in it.
   // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
-  const ix = 800;
-  const iy = 488;
+  const ix = 805;
+  const iy = 500;
   w.fx.hitBurst(ix, iy, 'ember', true, true);
   for (let i = 0; i < 14; i += 1) {
     const a = (i / 14) * Math.PI * 2;
@@ -81,7 +90,7 @@ function stageFight(w) {
       grav: 0, shape: 'spark',
     });
   }
-  w.fx.addFloat(775, 364, '-18', '#ff5a2a', 56);
+  w.fx.addFloat(745, 335, '-18', '#ff5a2a', 56);
   w.fx.speedLine(f1);
   return w;
 }
