@@ -2,10 +2,11 @@
 // exact frame, and adds frozen particles so the frame reads at a
 // glance. Deterministic: same seed, same frame, same pixels.
 
-import { CFG } from './config.js';
+import { CFG, FIGHTER_DEFS } from './config.js';
 import { RNG } from './random.js';
 import { Effects } from './effects.js';
 import { MOVES } from './moves.js';
+import { Fighter } from './fighter.js';
 import { World } from './world.js';
 
 // A silent audio stub: staging never steps the world, so no sound
@@ -105,14 +106,15 @@ function stageFight(w) {
 
 function stageTitle(w) {
   // The title shot now shows the character select screen: all four
-  // fighters, P1's pick tagged, cursor hovering Gale.
+  // fighters, P1's pick tagged, cursor ON P1's pick (badge and
+  // highlight on the same card — no ambiguity about who is picked).
   w.phase = 'select';
   w.frame = 240;
   w.mode = 'cpu';
   w.selP1 = 'ember';
   w.selP2 = null;
   w.selPicking = 1;
-  w.selCursor = 2;
+  w.selCursor = 0;
   const [f1, f2] = w.fighters;
   f1.x = 170;
   f1.y = CFG.GROUND;
@@ -126,6 +128,12 @@ function stageTitle(w) {
 }
 
 function stageSurge(w) {
+  // Gale's Surge on show: Tempest Bolt (teal lightning) flying at
+  // Frost — a new fighter actually fighting, not just claimed on
+  // the select screen. Gale is the left fighter here, Frost guards.
+  w.selP1 = 'gale';
+  w.selP2 = 'frost';
+  w.fighters = [new Fighter(FIGHTER_DEFS.gale, 430, 1), new Fighter(FIGHTER_DEFS.frost, 850, -1)];
   const [f1, f2] = w.fighters;
   w.phase = 'fight';
   w.frame = 300;
@@ -147,15 +155,15 @@ function stageSurge(w) {
   f2.hp = 80;
   f2.meter = 40;
   w.projectiles.push({
-    kind: 'ember', x: 715, y: 465, vx: 9, vy: 0, radius: 58, owner: 'ember', dmg: 16,
+    kind: 'gale', x: 715, y: 465, vx: 9, vy: 0, radius: 28, owner: 'gale', dmg: 15,
   });
   w.banner = { text: 'SURGE!', sub: '', t: 20, dur: 90 };
-  // Ember trail behind the fireball + guard sparks on Frost.
+  // Teal wind trail behind the bolt + guard sparks on Frost.
   for (let i = 0; i < 12; i += 1) {
     w.fx.addParticle({
       x: 685 - i * 12, y: 465 + ((i * 7) % 20) - 10,
       vx: -2, vy: -0.6, life: 18,
-      size: 5 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffd94d',
+      size: 5 + (i % 3), color: i % 2 ? '#2fd4a8' : '#c8ffe9',
       grav: 0, shape: 'spark',
     });
   }

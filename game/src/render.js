@@ -2090,21 +2090,25 @@ export function drawHUD(ctx, world) {
 export function drawSelect(ctx, world) {
   const t = world.frame;
 
-  ctx.fillStyle = '#0f0908';
+  // Dim the stage (drawn underneath by drawWorld) instead of hiding
+  // it: the select screen sits in the sunset shrine, not on flat
+  // black, so the sheet reads as one world.
+  ctx.fillStyle = 'rgba(15, 9, 8, 0.82)';
   ctx.fillRect(0, 0, 1280, 720);
 
-  // header
-  textOutlined(ctx, 'CHOOSE YOUR FIGHTER', 640, 34, 46, '#ffd94d', '#160a08', 'center');
+  // header: game title, then the pick prompt
+  textOutlined(ctx, 'EMBER vs FROST — TWIN DUEL', 640, 26, 22, '#ffb347', '#160a08', 'center');
+  textOutlined(ctx, 'CHOOSE YOUR FIGHTER', 640, 62, 40, '#ffd94d', '#160a08', 'center');
   const picking = world.selPicking === 1 ? 'PLAYER 1 — CHOOSE' : 'PLAYER 2 — CHOOSE';
-  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f2e6d0';
-  ctx.fillText(picking, 640, 118);
+  ctx.fillText(picking, 640, 104);
 
   // sub-line
-  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.font = 'bold 14px system-ui, sans-serif';
   ctx.fillStyle = '#b8a888';
-  ctx.fillText('Arrow keys / A D to move  •  Enter to confirm  •  click a card', 640, 152);
+  ctx.fillText('Arrow keys / A D to move  •  Enter to confirm  •  click a card', 640, 134);
 
   const fakeBase = {
     y: 0, facing: 1, state: 'idle', moveKey: null, moveT: 0, crouch: false,
@@ -2216,12 +2220,45 @@ export function drawSelect(ctx, world) {
     }
   }
 
+  // mode row: the three modes stay visible on the select screen, so
+  // the contact sheet still shows VS CPU / TRAINING / 2P LOCAL and
+  // the training frame-data line (the v4.3 title's depth line).
+  const modes = [
+    ['cpu', 'VS CPU'],
+    ['training', 'TRAINING'],
+    ['2p', '2P LOCAL'],
+  ];
+  const pillW = 150;
+  const pillH = 30;
+  const pillGap = 12;
+  const pillY = 590;
+  const trainText = 'TRAINING: live frame data';
+  const pillsW = modes.length * pillW + (modes.length - 1) * pillGap;
+  let px = (1280 - pillsW - 16 - 200) / 2;
+  for (const [key, label] of modes) {
+    const active = world.mode === key;
+    ctx.save();
+    ctx.fillStyle = active ? '#ffc233' : 'rgba(22, 10, 18, 0.85)';
+    rr(ctx, px, pillY, pillW, pillH, 9);
+    ctx.fill();
+    ctx.strokeStyle = active ? '#fff3c4' : '#f5e9d0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    textOutlined(ctx, label, px + pillW / 2, pillY + pillH / 2 + 1, 16, active ? '#160a08' : '#f5e9d0', active ? '#ffc233' : '#160a08');
+    ctx.restore();
+    px += pillW + pillGap;
+  }
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#e8d5f2';
+  ctx.fillText(trainText, px + 4, pillY + pillH / 2 + 1);
+
   // footer: controls summary
   ctx.font = 'bold 17px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f2e6d0';
-  ctx.fillText('P1: A/D move  •  W jump  •  S crouch  •  F jab  •  G heavy  •  H Surge', 640, 628);
-  ctx.fillText('P2: Arrows  •  , jab  •  . heavy  •  / Surge  •  P pause  •  M mute', 640, 656);
+  ctx.fillText('P1: A/D move  •  W jump  •  S crouch  •  F jab  •  G heavy  •  H Surge', 640, 642);
+  ctx.fillText('P2: Arrows  •  , jab  •  . heavy  •  / Surge  •  P pause  •  M mute', 640, 670);
 }
 
 export function drawTitle(ctx, world, t) {
