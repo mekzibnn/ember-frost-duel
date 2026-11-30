@@ -1,8 +1,8 @@
 # Ember vs Frost — Twin Duel
 
-[![make.fun competition](https://img.shields.io/badge/make.fun-best--two--player--fighting--game--20261129--1200-orange)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
-[![rank](https://img.shields.io/badge/rank-290%2F6%2C709%20(R3)-blue)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
-[![reward](https://img.shields.io/badge/reward-%24100%20pool-gold)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
+[![make.fun · best-two-player-fighting-game-20261129-1200](https://make.fun/badge/best-two-player-fighting-game-20261129-1200.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
+[![rank](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/rank.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
+[![reward](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/mekzibnn/ember-frost-duel/reward.svg)](https://make.fun/competitions/best-two-player-fighting-game-20261129-1200)
 
 A two-player fighting game in vanilla Canvas 2D — no engine, no assets,
 no network. Ember, the crimson swordsman, duels Frost, the ice-hammer
