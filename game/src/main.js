@@ -63,6 +63,7 @@ function step() {
       audio.ensure();
       audio.click();
       if (input.inRect(click.x, click.y, TITLE_BTNS.vsCpu)) world.mode = 'cpu';
+      else if (input.inRect(click.x, click.y, TITLE_BTNS.training)) world.mode = 'training';
       else if (input.inRect(click.x, click.y, TITLE_BTNS.local)) world.mode = '2p';
       else if (input.inRect(click.x, click.y, TITLE_BTNS.start)) {
         audio.startMusic();
@@ -77,6 +78,7 @@ function step() {
     }
     if (input.keys.has('Digit1')) world.mode = 'cpu';
     if (input.keys.has('Digit2')) world.mode = '2p';
+    if (input.keys.has('Digit3')) world.mode = 'training';
   } else if (world.phase === 'matchEnd') {
     const click = input.consumeClick();
     if (click && input.inRect(click.x, click.y, END_BTNS.again)) {

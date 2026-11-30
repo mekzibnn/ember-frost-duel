@@ -9,8 +9,9 @@ import { drawStage } from './stage.js';
 const TAU = Math.PI * 2;
 
 export const TITLE_BTNS = {
-  vsCpu: { x: 420, y: 268, w: 210, h: 58 },
-  local: { x: 650, y: 268, w: 210, h: 58 },
+  vsCpu: { x: 305, y: 268, w: 210, h: 58 },
+  training: { x: 535, y: 268, w: 210, h: 58 },
+  local: { x: 765, y: 268, w: 210, h: 58 },
   start: { x: 490, y: 622, w: 300, h: 62 },
 };
 export const END_BTNS = {
@@ -34,16 +35,65 @@ function vgrad(ctx, x, y0, y1, stops) {
 }
 
 function limb(ctx, x1, y1, x2, y2, w, cLight, cDark) {
+  // Tapered limb: thick at the joint, narrower toward the far end,
+  // with a round joint cap — reads as an arm/leg, not a stick.
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const w1 = w / 2;
+  const w2 = w * 0.3;
   const g = ctx.createLinearGradient(x1, y1, x2, y2);
   g.addColorStop(0, cLight);
   g.addColorStop(1, cDark);
-  ctx.strokeStyle = g;
-  ctx.lineWidth = w;
-  ctx.lineCap = 'round';
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
+  ctx.moveTo(x1 + nx * w1, y1 + ny * w1);
+  ctx.lineTo(x2 + nx * w2, y2 + ny * w2);
+  ctx.lineTo(x2 - nx * w2, y2 - ny * w2);
+  ctx.lineTo(x1 - nx * w1, y1 - ny * w1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x1, y1, w1, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x2, y2, w2, 0, TAU);
+  ctx.fill();
+}
+
+// Fist with finger ridges: a ball + three knuckle bumps on the grip
+// side + a thumb, so the hand reads as gripping, not a dot.
+// ang aligns the knuckles with the weapon handle.
+function drawFist(ctx, x, y, r, skin, ang) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang || 0);
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fill();
+  // knuckle bumps along the top edge (fingers wrapping the grip)
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.beginPath();
+    ctx.arc(i * r * 0.55, -r * 0.72, r * 0.34, 0, TAU);
+    ctx.fill();
+  }
+  // finger lines across the knuckles
+  ctx.strokeStyle = 'rgba(20,4,4,0.55)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.7, -r * 0.32);
+  ctx.lineTo(r * 0.7, -r * 0.32);
+  ctx.moveTo(-r * 0.6, -r * 0.02);
+  ctx.lineTo(r * 0.6, -r * 0.02);
   ctx.stroke();
+  // thumb bump on the side
+  ctx.beginPath();
+  ctx.arc(r * 0.72, r * 0.38, r * 0.4, 0, TAU);
+  ctx.fill();
+  ctx.restore();
 }
 
 function textOutlined(ctx, txt, x, y, size, fill, outline, align, weight) {
@@ -369,6 +419,11 @@ function drawEmber(ctx, f, t, p, alpha) {
   ctx.moveTo(2, shoY + 44);
   ctx.quadraticCurveTo(0, shoY + 92, 4, hipY + 20);
   ctx.stroke();
+  // chest highlight: front of the robe catches the sun
+  ctx.fillStyle = 'rgba(255, 138, 77, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(14, shoY + 70, 10, 46, 0.06, 0, TAU);
+  ctx.fill();
   // sash belt + knot
   ctx.fillStyle = D.sash;
   ctx.fillRect(-34, hipY - 12, 70, 13);
@@ -409,10 +464,7 @@ function drawEmber(ctx, f, t, p, alpha) {
   const shoB = { x: -8, y: shoY + 12 };
   const handB = handPos(shoB, p.armB, 66);
   limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 24, '#a32414', '#6b1a0c');
-  ctx.fillStyle = D.skin[1];
-  ctx.beginPath();
-  ctx.arc(handB.x, handB.y, 8, 0, TAU);
-  ctx.fill();
+  drawFist(ctx, handB.x, handB.y, 9, D.skin[1], p.armB);
 
   // --- head ---
   const hx = 10;
@@ -428,42 +480,74 @@ function drawEmber(ctx, f, t, p, alpha) {
   ctx.beginPath();
   ctx.arc(hx - 4, hy - 24, 8, 0, TAU);
   ctx.fill();
-  // face
+  // face — bigger head, two sharp eyes, a mouth that reacts
   ctx.fillStyle = D.skin[1];
   ctx.beginPath();
-  ctx.arc(hx, hy, 22, 0, TAU);
+  ctx.arc(hx, hy, 24, 0, TAU);
   ctx.fill();
   ctx.fillStyle = 'rgba(255, 224, 176, 0.7)';
   ctx.beginPath();
-  ctx.arc(hx + 6, hy - 4, 12, 0, TAU);
+  ctx.arc(hx + 7, hy - 4, 13, 0, TAU);
   ctx.fill();
-  // sharp eye + brow (changes when hit / rage)
+  // sharp eyes + brows (glow when hit / rage)
   const eyeGlow = f.rage || f.state === 'hit';
   ctx.save();
-  ctx.translate(hx + 8, hy - 2);
+  ctx.translate(hx, hy);
   ctx.rotate(p.headTilt);
+  // near eye (big, angled) + far eye (smaller)
   ctx.strokeStyle = '#1c1210';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-2, 0);
-  ctx.lineTo(12, -3);
+  ctx.moveTo(2, -4);
+  ctx.lineTo(16, -7);
   ctx.stroke();
   ctx.fillStyle = eyeGlow ? '#ffdf6b' : '#241812';
   ctx.beginPath();
-  ctx.ellipse(6, -1, 6, eyeGlow ? 4 : 3.2, 0, 0, TAU);
+  ctx.ellipse(9, -3, 5.5, eyeGlow ? 4 : 3, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(-3, -4, 3.6, eyeGlow ? 3 : 2.2, 0, 0, TAU);
   ctx.fill();
   if (eyeGlow) {
-    ctx.fillStyle = 'rgba(255, 223, 107, 0.5)';
+    ctx.fillStyle = 'rgba(255, 223, 107, 0.45)';
     ctx.beginPath();
-    ctx.arc(6, -1, 9, 0, TAU);
+    ctx.arc(9, -3, 9, 0, TAU);
     ctx.fill();
   }
+  // brows, angled down toward the nose: determined look
   ctx.strokeStyle = '#1c1210';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, -10);
-  ctx.lineTo(13, -12);
+  ctx.moveTo(2, -11);
+  ctx.lineTo(15, -13);
+  ctx.moveTo(-8, -12);
+  ctx.lineTo(0, -13);
   ctx.stroke();
+  // nose hint
+  ctx.strokeStyle = 'rgba(120, 60, 30, 0.8)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(20, 2);
+  ctx.lineTo(17, 7);
+  ctx.stroke();
+  // mouth: gasp when hit, smile when winning, firm line otherwise
+  ctx.strokeStyle = '#7a2a18';
+  ctx.lineWidth = 2.5;
+  if (f.state === 'hit') {
+    ctx.fillStyle = '#7a2a18';
+    ctx.beginPath();
+    ctx.ellipse(8, 12, 4, 5.5, 0, 0, TAU);
+    ctx.fill();
+  } else if (f.state === 'win') {
+    ctx.beginPath();
+    ctx.arc(8, 8, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(3, 12);
+    ctx.lineTo(13, 11);
+    ctx.stroke();
+  }
   ctx.restore();
   // headband + flowing tails
   ctx.fillStyle = D.headband;
@@ -485,14 +569,8 @@ function drawEmber(ctx, f, t, p, alpha) {
   const shoF = { x: 14, y: shoY + 10 };
   const handF = handPos(shoF, p.armF, 78);
   limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 27, '#c21f26', '#7a0e12');
-  // gripping hand
-  ctx.fillStyle = D.skin[1];
-  ctx.beginPath();
-  ctx.arc(handF.x, handF.y, 9, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(20,4,4,0.6)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // gripping fist wrapped around the katana handle
+  drawFist(ctx, handF.x, handF.y, 10, D.skin[1], p.weapon);
   drawKatana(ctx, handF.x, handF.y, p.weapon, 150, t);
 
   // rim light on the sun side
@@ -613,14 +691,8 @@ function drawFrost(ctx, f, t, p, alpha) {
   const shoB = { x: -16, y: shoY + 16 };
   const handB = handPos(shoB, p.armB, 84);
   limb(ctx, shoB.x, shoB.y, handB.x, handB.y, 36, '#1f4d7a', '#12283f');
-  // big glove
-  ctx.fillStyle = D.armor[1];
-  ctx.beginPath();
-  ctx.arc(handB.x, handB.y, 13, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(8,18,32,0.6)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // big glove with finger ridges
+  drawFist(ctx, handB.x, handB.y, 14, D.armor[1], p.armB);
 
   // --- horned helm + face ---
   const hx = 12;
@@ -685,6 +757,27 @@ function drawFrost(ctx, f, t, p, alpha) {
   ctx.lineTo(20, -9);
   ctx.stroke();
   ctx.restore();
+  // mouth above the frost beard (gasp when hit, grin when winning)
+  ctx.save();
+  ctx.translate(hx + 2, hy + 10);
+  ctx.strokeStyle = '#0d1f33';
+  ctx.lineWidth = 2.5;
+  if (f.state === 'hit') {
+    ctx.fillStyle = '#0d1f33';
+    ctx.beginPath();
+    ctx.ellipse(6, 5, 4, 5, 0, 0, TAU);
+    ctx.fill();
+  } else if (f.state === 'win') {
+    ctx.beginPath();
+    ctx.arc(6, 1, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(0, 5);
+    ctx.lineTo(12, 4);
+    ctx.stroke();
+  }
+  ctx.restore();
   // beard / chin frost
   ctx.fillStyle = '#dfe9f2';
   ctx.beginPath();
@@ -697,13 +790,7 @@ function drawFrost(ctx, f, t, p, alpha) {
   const shoF = { x: 20, y: shoY + 14 };
   const handF = handPos(shoF, p.armF, 86);
   limb(ctx, shoF.x, shoF.y, handF.x, handF.y, 39, '#2a5d8f', '#16324a');
-  ctx.fillStyle = D.armor[1];
-  ctx.beginPath();
-  ctx.arc(handF.x, handF.y, 13, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(8,18,32,0.6)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  drawFist(ctx, handF.x, handF.y, 14, D.armor[1], p.armF);
   // hammer: handle from back hand through front hand
   const hAng = p.weapon;
   const hBase = { x: handB.x - Math.cos(hAng) * 30, y: handB.y - Math.sin(hAng) * 30 };
@@ -852,29 +939,52 @@ function drawFireball(ctx, p, t) {
   ctx.beginPath();
   ctx.arc(p.x, p.y, r * 2.1, 0, TAU);
   ctx.fill();
-  // flame tongues around the core
-  ctx.fillStyle = '#ff7a2a';
-  for (let i = 0; i < 7; i += 1) {
-    const a = (i / 7) * TAU + t * 0.09;
-    const len = r * (0.7 + 0.4 * Math.sin(t * 0.5 + i * 2.1));
-    const tx = p.x + Math.cos(a) * (r + len * 0.5);
-    const ty = p.y + Math.sin(a) * (r + len * 0.5);
+  // layered flame: outer red, middle orange, inner white-yellow.
+  // Each layer is a teardrop — round bulb at the front, a flickering
+  // tail streaming backward — so it reads as fire, not a disc.
+  const dir = Math.sign(p.vx) || 1;
+  const layers = [
+    { len: r * 2.3, wid: r * 1.05, col: '#e8321e' },
+    { len: r * 1.8, wid: r * 0.8, col: '#ff7a2a' },
+    { len: r * 1.25, wid: r * 0.55, col: '#ffd94d' },
+  ];
+  layers.forEach((L, li) => {
+    const wob = Math.sin(t * 0.5 + li * 2.2) * r * 0.12;
+    const tailX = p.x - dir * L.len;
+    const tailY = p.y + wob;
+    const frontX = p.x + dir * r * 0.55;
+    ctx.fillStyle = L.col;
     ctx.beginPath();
-    ctx.moveTo(p.x + Math.cos(a - 0.28) * r * 0.8, p.y + Math.sin(a - 0.28) * r * 0.8);
-    ctx.lineTo(tx, ty);
-    ctx.lineTo(p.x + Math.cos(a + 0.28) * r * 0.8, p.y + Math.sin(a + 0.28) * r * 0.8);
+    ctx.moveTo(tailX, tailY);
+    ctx.quadraticCurveTo(p.x - dir * L.len * 0.4, p.y - L.wid, p.x, p.y - L.wid * 0.85);
+    ctx.quadraticCurveTo(frontX + dir * r * 0.5, p.y - L.wid * 0.4, frontX + dir * r * 0.55, p.y);
+    ctx.quadraticCurveTo(frontX + dir * r * 0.5, p.y + L.wid * 0.4, p.x, p.y + L.wid * 0.85);
+    ctx.quadraticCurveTo(p.x - dir * L.len * 0.4, p.y + L.wid, tailX, tailY);
     ctx.closePath();
     ctx.fill();
-  }
-  // bright core
-  const core = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, r);
-  core.addColorStop(0, '#fffbe0');
-  core.addColorStop(0.6, '#ffd94d');
-  core.addColorStop(1, '#ff7a2a');
+  });
+  // white-hot core
+  const core = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 0.5);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.6, '#fffbe0');
+  core.addColorStop(1, 'rgba(255, 217, 77, 0)');
   ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, r, 0, TAU);
+  ctx.arc(p.x, p.y, r * 0.5, 0, TAU);
   ctx.fill();
+  // embers streaming off the flame
+  for (let i = 0; i < 6; i += 1) {
+    const k = i / 6;
+    const ex = p.x - dir * (r * 1.2 + k * r * 2.2) + Math.sin(t * 0.4 + i * 1.9) * 6;
+    const ey = p.y + Math.sin(t * 0.6 + i * 2.7) * r * 0.7 - k * 14;
+    ctx.save();
+    ctx.globalAlpha = 0.9 * (1 - k * 0.6);
+    ctx.fillStyle = i % 2 ? '#ffb347' : '#ff5a3c';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 3.5 - k * 1.5, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawIceWave(ctx, p, t) {
@@ -1018,6 +1128,25 @@ export function drawHUD(ctx, world) {
   textOutlined(ctx, String(Math.max(0, Math.ceil(world.timer / 60))), 640, 48, 32, '#ffffff', '#160a08');
   ctx.restore();
   textOutlined(ctx, `ROUND ${world.round}`, 640, 100, 16, '#f5e9d0', '#160a08');
+  // Training mode: tag + live frame-data panel for P1's last move.
+  if (world.mode === 'training') {
+    textOutlined(ctx, 'TRAINING', 640, 122, 18, '#8ef2ff', '#160a08');
+    const lm = world.lastMove;
+    const line = lm
+      ? (lm.result === 'WHIFF'
+        ? `${lm.name} — ${lm.startup}f / ${lm.active}f / ${lm.recovery}f  •  ${lm.dmg} dmg  •  WHIFF`
+        : `${lm.name} — ${lm.startup}f / ${lm.active}f / ${lm.recovery}f  •  ${lm.dmg} dmg  •  ${lm.result} ${lm.adv >= 0 ? '+' : ''}${lm.adv}f`)
+      : 'Throw a move — frame data shows here';
+    ctx.save();
+    ctx.fillStyle = 'rgba(22,10,18,0.85)';
+    rr(ctx, 40, 648, 600, 40, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#f5e9d0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    textOutlined(ctx, line, 340, 669, 18, '#ffd94d', '#160a08');
+    ctx.restore();
+  }
   // Surge meters
   const mY = barY + barH + 8;
   const mH = 11;
@@ -1112,6 +1241,7 @@ export function drawTitle(ctx, world, t) {
   const sel = world.mode;
   for (const [key, r, label, active] of [
     ['vsCpu', TITLE_BTNS.vsCpu, 'VS CPU', sel === 'cpu'],
+    ['training', TITLE_BTNS.training, 'TRAINING', sel === 'training'],
     ['local', TITLE_BTNS.local, '2P LOCAL', sel === '2p'],
   ]) {
     ctx.save();
@@ -1159,7 +1289,7 @@ export function drawTitle(ctx, world, t) {
   textOutlined(ctx, 'P1 — EMBER', 380, 340, 24, '#ffb347', '#160a08', 'left');
   textOutlined(ctx, 'P2 — FROST', 900, 340, 24, '#8ef2ff', '#160a08', 'left');
   textOutlined(ctx, 'Hold AWAY from your rival to block — crouch to block low kicks', 640, 588, 20, '#ffd94d', '#160a08');
-  textOutlined(ctx, 'Air attacks: jump + jab / heavy  •  Counter-hits deal bonus damage  •  Rage below 25% HP  •  Chip damage on block', 640, 614, 15, '#e8d5f2', '#160a08');
+  textOutlined(ctx, 'Air attacks: jump + jab / heavy  •  Counter-hits +25%  •  Rage below 25% HP  •  Chip damage on block  •  TRAINING: live frame data', 640, 614, 15, '#e8d5f2', '#160a08');
 
   // start button
   const r = TITLE_BTNS.start;

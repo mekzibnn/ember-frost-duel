@@ -16,6 +16,11 @@ standing block), air attacks, dash, block (hold away — crouch to block
 lows), chip damage on block, counter-hits deal bonus damage, a Surge
 meter that fills as you fight, and Rage below 25% HP.
 
+**New in v4:** real body volume — tapered limbs with elbows and knees,
+gripping fists with fingers, visible faces (sharp eyes, brows, mouths
+that gasp and grin) — plus a working TRAINING mode with live frame
+data, and a true layered flame for Ember's fireball.
+
 **New in v3:** fully detailed fighters (layered shaded kimono and armor,
 visible eyes, hamon katana edge, rune hammer, gripping hands, boots),
 a layered stage (sakura + falling petals, torii, pagoda, lanterns,
@@ -36,11 +41,15 @@ and a big flame-tongued fireball.
 | Shift / double-tap — dash | double-tap ← / → — dash |
 
 Hold away from your rival to block. P / Esc pauses, M mutes. Click
-the mode buttons or press 1 / 2 on the title screen; Enter starts.
+the mode buttons or press 1 / 2 / 3 on the title screen; Enter starts.
 
 ## Modes
 
 - **VS CPU** — the AI blocks, whiff-punishes, surges and anti-airs.
+- **TRAINING** — Frost is a passive dummy that blocks; his HP refills
+  so practice never ends. The HUD shows live frame data for your last
+  move: name, startup / active / recovery, damage, and advantage on
+  hit or on block.
 - **2P LOCAL** — two players, one keyboard, one screen.
 
 ## Run it

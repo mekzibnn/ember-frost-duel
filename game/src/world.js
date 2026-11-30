@@ -39,6 +39,8 @@ export class World {
     this.timeUp = false;
     this.perfect = false;
     this.roundWins = [0, 0];
+    this.lastMove = null; // training frame data for P1's last move
+    this._lastAttackId = 0;
   }
 
   get p1() {
@@ -183,6 +185,43 @@ export class World {
     return inp;
   }
 
+  // Training dummy: stands, blocks most of the time, never attacks.
+  // HP refills so practice never ends.
+  dummyInput() {
+    const inp = { ...EMPTY_INPUT };
+    const r = this.rng.f();
+    const away = this.p1.x > this.p2.x ? 'left' : 'right';
+    if (r < 0.55) inp[away] = true;
+    else if (r < 0.7) {
+      inp[away] = true;
+      inp.crouch = true;
+    }
+    return inp;
+  }
+
+  // Frame-data bookkeeping for P1's moves (training panel).
+  recordMove(att, move, result, adv) {
+    if (att !== this.p1) return;
+    this.lastMove = {
+      name: move.name,
+      startup: move.startup,
+      active: move.active,
+      recovery: move.recovery,
+      dmg: move.dmg,
+      result,
+      adv,
+    };
+  }
+
+  trackMoveStart(att) {
+    if (att !== this.p1) return;
+    if (att.state === 'attack' && att.move && att.attackId !== this._lastAttackId) {
+      this._lastAttackId = att.attackId;
+      // Whiff until the hit resolution overwrites it.
+      this.recordMove(att, att.move, 'WHIFF', -att.move.recovery);
+    }
+  }
+
   // --- hit resolution --------------------------------------------------
   resolveAttack(att, def) {
     const box = att.attackBox();
@@ -208,6 +247,7 @@ export class World {
       def.takeChip(chip, m.knock, dir);
       def.blocking = true;
       att.meter = Math.min(CFG.MAX_METER, att.meter + 4);
+      this.recordMove(att, m, 'BLOCKED', 6 - m.recovery); // chip stun 6f
       this.fx.blockSpark(cx, cy, def.id);
       this.fx.addFloat(cx, cy - 30, `-${chip}`, '#9fd8ff', 26);
       this.hitstop = 2;
@@ -216,6 +256,7 @@ export class World {
     }
 
     def.takeHit(dmg, 12 + m.hitstop, m.knock, dir);
+    this.recordMove(att, m, 'HIT', (12 + m.hitstop) - m.recovery);
     att.meter = Math.min(CFG.MAX_METER, att.meter + m.meter);
     // Combo bookkeeping.
     if (att.comboT > 0) att.combo += 1;
@@ -333,9 +374,12 @@ export class World {
     }
 
     const inp1 = raw1 || EMPTY_INPUT;
-    const inp2 = this.mode === 'cpu' ? this.cpuInput(this.p2, this.p1) : raw2 || EMPTY_INPUT;
+    const inp2 = this.mode === 'cpu'
+      ? this.cpuInput(this.p2, this.p1)
+      : this.mode === 'training' ? this.dummyInput() : raw2 || EMPTY_INPUT;
     this.p1.update(inp1, this.p2, this);
     this.p2.update(inp2, this.p1, this);
+    this.trackMoveStart(this.p1);
 
     // Melee hits.
     this.resolveAttack(this.p1, this.p2);
@@ -355,9 +399,26 @@ export class World {
       }
     }
 
-    // KO check.
-    if (this.p1.hp <= 0 && this.phase === 'fight') this.endRound(1, 'ko');
-    else if (this.p2.hp <= 0 && this.phase === 'fight') this.endRound(0, 'ko');
+    // Training never ends: the dummy refills instead of dying, and the
+    // timer stays full so rounds never time out.
+    if (this.mode === 'training') {
+      this.timer = CFG.ROUND_TIME * 60;
+      if (this.p2.hp <= 0) {
+        this.p2.hp = this.p2.maxHp;
+        this.p2.ko = false;
+        this.p2.state = 'idle';
+        this.p2.stateT = 0;
+        this.p2.rage = false;
+      } else if (this.p2.hp < this.p2.maxHp) {
+        this.p2.hp = Math.min(this.p2.maxHp, this.p2.hp + 0.5);
+      }
+    }
+
+    // KO check (not in training — the dummy just refills).
+    if (this.mode !== 'training') {
+      if (this.p1.hp <= 0 && this.phase === 'fight') this.endRound(1, 'ko');
+      else if (this.p2.hp <= 0 && this.phase === 'fight') this.endRound(0, 'ko');
+    }
 
     this.fx.update();
   }

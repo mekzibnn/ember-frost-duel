@@ -49,10 +49,12 @@ function stageFight(w) {
   w.comboShowT = 40;
   w.comboAttacker = 0;
   w.counterT = 40;
-  // Impact moment: big burst + ring + fire debris at the hit point.
+  // Impact moment: big burst + ring + fire debris at Frost's chest,
+  // just below the katana-hammer contact — the weapons stay visible
+  // above the burst instead of drowning in it.
   // airHeavy 14 dmg x counter 1.25 = 18, the floating number.
-  const ix = 775;
-  const iy = 420;
+  const ix = 800;
+  const iy = 488;
   w.fx.hitBurst(ix, iy, 'ember', true, true);
   for (let i = 0; i < 14; i += 1) {
     const a = (i / 14) * Math.PI * 2;
@@ -67,7 +69,7 @@ function stageFight(w) {
     });
   }
   // Ice shards bursting off Frost's guard.
-  w.fx.burst(800, 420, 'frost');
+  w.fx.burst(830, 500, 'frost');
   // Dust at Frost's feet, ember trail behind Ember.
   w.fx.dust(830, CFG.GROUND, 8);
   w.fx.dust(800, CFG.GROUND, 6);
@@ -79,7 +81,7 @@ function stageFight(w) {
       grav: 0, shape: 'spark',
     });
   }
-  w.fx.addFloat(ix, iy - 56, '-18', '#ff5a2a', 56);
+  w.fx.addFloat(775, 364, '-18', '#ff5a2a', 56);
   w.fx.speedLine(f1);
   return w;
 }
@@ -149,7 +151,7 @@ function stageKO(w) {
   w.timer = 12 * 60;
   w.winner = f1;
   w.perfect = true;
-  f1.x = 480;
+  f1.x = 390;
   f1.y = CFG.GROUND;
   f1.facing = 1;
   f1.state = 'win';
@@ -166,7 +168,7 @@ function stageKO(w) {
   // Embers drifting up around the winner, ice burst where Frost fell.
   for (let i = 0; i < 16; i += 1) {
     w.fx.addParticle({
-      x: 420 + (i * 53) % 220, y: 560 - (i * 29) % 260,
+      x: 340 + (i * 53) % 220, y: 560 - (i * 29) % 260,
       vx: 0.4, vy: -1.2 - (i % 3) * 0.4, life: 40,
       size: 4 + (i % 3), color: i % 2 ? '#ff7a2a' : '#ffd94d',
       grav: 0, shape: 'spark',
